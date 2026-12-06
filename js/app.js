@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * TAMP v1.0 — Alpine.js State Machine & Portal Controller
+ * TAMP v1.1 — Alpine.js State Machine & Portal Controller
  * TERECONET Academic Meeting Portal (https://meetings.tereconet.com)
  * ============================================================================
  */
@@ -180,6 +180,7 @@ window.tampApp = function () {
     expandedManagedSubId: '',
     meetingEditor: buildMeetingEditorForm(CFG.FALLBACK_SAMPLE_MEETING),
     convenorRowsEditor: [],
+    deleteConfirmCode: '',
 
     // Reviewer Invite Form (inside expanded managed submission)
     inviteForm: {
@@ -271,7 +272,7 @@ window.tampApp = function () {
       try {
         var pubData = await API.call('getPublicPortal', { meetingCode: urlMeeting });
         if (pubData.googleClientId) this.googleClientId = pubData.googleClientId;
-        if (Array.isArray(pubData.meetings) && pubData.meetings.length > 0) {
+        if (Array.isArray(pubData.meetings)) {
           this.publicMeetings = pubData.meetings;
         }
 
@@ -373,7 +374,7 @@ window.tampApp = function () {
       if (this.backendConfigured) {
         try {
           var pubData = await API.call('getPublicPortal', {});
-          if (Array.isArray(pubData.meetings) && pubData.meetings.length > 0) {
+          if (Array.isArray(pubData.meetings)) {
             this.publicMeetings = pubData.meetings;
           }
         } catch (e) {}
@@ -601,12 +602,22 @@ window.tampApp = function () {
       this.managedData = data.managed || null;
 
       if (this.managedData) {
-        if (!this.selectedManageMeetingId && this.workspaceMeetings.length > 0) {
-          var manageable = this.manageableMeetings;
+        var selfRef = this;
+        var manageable = this.manageableMeetings;
+        var currentStillExists = Boolean(
+          this.selectedManageMeetingId &&
+          manageable.some(function (m) { return m.meetingId === selfRef.selectedManageMeetingId; })
+        );
+        if (!currentStillExists) {
           if (manageable.length > 0) {
             this.selectManageMeeting(manageable[0].meetingId);
+          } else {
+            this.selectedManageMeetingId = '';
+            this.meetingEditor = buildMeetingEditorForm(null);
+            this.convenorRowsEditor = [];
+            this.deleteConfirmCode = '';
           }
-        } else if (this.selectedManageMeetingId) {
+        } else {
           this.syncManageFormsForSelectedMeeting();
         }
 
@@ -884,8 +895,13 @@ window.tampApp = function () {
     },
 
     selectManageMeeting(meetingId) {
+      if (!meetingId) {
+        this.startCreateNewMeeting();
+        return;
+      }
       this.selectedManageMeetingId = meetingId;
       this.expandedManagedSubId = '';
+      this.deleteConfirmCode = '';
       this.syncManageFormsForSelectedMeeting();
     },
 
@@ -913,6 +929,7 @@ window.tampApp = function () {
       this.selectedManageMeetingId = '';
       this.meetingEditor = buildMeetingEditorForm(null);
       this.convenorRowsEditor = [];
+      this.deleteConfirmCode = '';
       this.manageSubTab = 'MEETING_SETTINGS';
     },
 
@@ -1252,6 +1269,51 @@ window.tampApp = function () {
         });
         await this.loadWorkspace();
         this.showBanner('Meeting Convenors updated.', 'success');
+      } catch (err) {
+        this.showBanner(err.message, 'error');
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async quickSetMeetingLifecycle(nextStatus) {
+      if (!this.selectedManageMeetingId) return;
+      this.meetingEditor.status = nextStatus;
+      await this.saveMeetingConfiguration();
+    },
+
+    async deleteSelectedMeeting() {
+      var m = this.currentManageMeeting;
+      if (!m || !this.selectedManageMeetingId) return;
+      var typed = String(this.deleteConfirmCode || '').trim().toUpperCase();
+      var expected = String(m.meetingCode || '').trim().toUpperCase();
+      if (typed !== expected) {
+        this.showBanner('Please type "' + expected + '" in the confirmation box to unlock permanent deletion.', 'error');
+        return;
+      }
+      if (!confirm('PERMANENTLY DELETE "' + m.title + '" (' + expected + ')?\n\nThis will permanently remove the meeting along with all associated Convenor roles, Speakers, Sessions, Proposals, and Peer Reviews. This cannot be undone.')) {
+        return;
+      }
+
+      this.busy = true;
+      try {
+        var res = await API.call('deleteMeeting', {
+          meetingId: m.meetingId,
+          confirmMeetingCode: typed
+        });
+        this.deleteConfirmCode = '';
+        this.selectedManageMeetingId = '';
+        await this.loadWorkspace();
+        var pubData = await API.call('getPublicPortal', {});
+        if (Array.isArray(pubData.meetings)) this.publicMeetings = pubData.meetings;
+        if (!this.selectedManageMeetingId) this.manageSubTab = 'MEETING_SETTINGS';
+        var c = res.deletedCounts || {};
+        this.showBanner(
+          'Permanently deleted meeting ' + res.meetingCode + ' (' +
+          (c.submissions || 0) + ' proposal(s), ' + (c.reviews || 0) + ' review(s), ' +
+          (c.sessions || 0) + ' session(s), ' + (c.speakers || 0) + ' speaker(s) removed).',
+          'info'
+        );
       } catch (err) {
         this.showBanner(err.message, 'error');
       } finally {
