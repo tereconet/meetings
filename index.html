@@ -1,0 +1,2082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TERECONET Academic Meeting Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./css/bluescale.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/app.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+</head>
+<body x-data="tampApp()" x-init="init()" class="min-h-screen flex flex-col">
+
+  <!-- ==================================================================== -->
+  <!-- TOP WHITE + LIGHT BLUESCALE TERECONET HEADER BAR                     -->
+  <!-- ==================================================================== -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Official TERECONET Logo & Portal Title -->
+      <div class="flex items-center gap-3 cursor-pointer" @click="goHome()">
+        <img src="./assets/tereconet-logo.png" alt="TERECONET" class="h-10 sm:h-11 w-auto object-contain" />
+        <div class="border-l border-slate-200 pl-3">
+          <div class="text-sm sm:text-base font-bold text-[#0F294A] leading-tight">Academic Meeting Portal</div>
+          <div class="text-[11px] text-slate-500">Symposiums &bull; Miniconferences &bull; Peer Review</div>
+        </div>
+      </div>
+
+      <!-- Navigation & Account Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button @click="goHome()"
+                :class="activeView === 'PUBLIC_HOME' || activeView === 'MEETING_MICROSITE' ? 'btn-navy py-1.5 px-3.5 text-xs' : 'btn-secondary py-1.5 px-3.5 text-xs'">
+          Meetings &amp; Calls
+        </button>
+
+        <template x-if="user">
+          <div class="flex flex-wrap items-center gap-2">
+            <button @click="activeView = 'MY_SUBMISSIONS'"
+                    :class="activeView === 'MY_SUBMISSIONS' || activeView === 'SUBMISSION_EDITOR' ? 'btn-navy py-1.5 px-3.5 text-xs' : 'btn-secondary py-1.5 px-3.5 text-xs'">
+              My Proposals (<span x-text="mySubmissions.length"></span>)
+            </button>
+
+            <button x-show="myReviews.length > 0 || activeReviewToken"
+                    @click="activeView = 'MY_REVIEWS'"
+                    :class="activeView === 'MY_REVIEWS' ? 'btn-navy py-1.5 px-3.5 text-xs' : 'btn-secondary py-1.5 px-3.5 text-xs'">
+              My Reviews (<span x-text="myReviews.length"></span>)
+            </button>
+
+            <button x-show="user.isConvenor || user.isGlobalAdmin"
+                    @click="activeView = 'MANAGE_PORTAL'"
+                    :class="activeView === 'MANAGE_PORTAL' ? 'btn-blue py-1.5 px-3.5 text-xs' : 'btn-ice py-1.5 px-3.5 text-xs'">
+              <span x-text="user.isGlobalAdmin ? 'Admin &amp; Convenor Hub' : 'Convenor Hub'"></span>
+            </button>
+
+            <button @click="openProfileModal()" class="btn-secondary py-1.5 px-3 text-xs" title="Edit Name, Affiliation &amp; Password">
+              <span x-text="user.fullName || user.email"></span>
+            </button>
+
+            <button @click="signOut()" class="text-xs text-slate-500 hover:text-red-700 px-2 py-1 font-medium">
+              Sign out
+            </button>
+          </div>
+        </template>
+
+        <template x-if="!user">
+          <div class="flex items-center gap-2">
+            <button x-show="activeReviewToken"
+                    @click="activeView = 'MY_REVIEWS'"
+                    class="btn-ice py-1.5 px-3.5 text-xs">
+              Guest Review Portal
+            </button>
+            <button @click="openAuthModal('LOGIN')" class="btn-navy py-1.5 px-4 text-xs">
+              Sign in / Register
+            </button>
+          </div>
+        </template>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================================================================== -->
+  <!-- GLOBAL STATUS BANNER & LOADING INDICATOR                             -->
+  <!-- ==================================================================== -->
+  <div x-show="banner.message" x-cloak class="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-4 no-print">
+    <div class="rounded-lg px-4 py-3 text-sm flex items-start justify-between gap-3 border"
+         :class="{
+           'bg-blue-50 border-blue-200 text-[#0F2D5C]': banner.type === 'info',
+           'bg-emerald-50 border-emerald-200 text-emerald-900': banner.type === 'success',
+           'bg-red-50 border-red-200 text-red-900': banner.type === 'error'
+         }">
+      <div x-text="banner.message" class="leading-relaxed"></div>
+      <button @click="banner.message = ''" class="text-xs font-bold opacity-60 hover:opacity-100">✕</button>
+    </div>
+  </div>
+
+  <div x-show="busy" x-cloak class="fixed bottom-4 right-4 z-50 bg-[#0F2D5C] text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 no-print">
+    <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-300 animate-ping"></span>
+    <span>Syncing with TERECONET Server...</span>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MAIN CONTENT CONTAINER                                               -->
+  <!-- ==================================================================== -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ================================================================== -->
+    <!-- VIEW 1: PUBLIC PORTAL FRONT PAGE (RUNNING & UPCOMING MEETINGS)     -->
+    <!-- ================================================================== -->
+    <section x-show="activeView === 'PUBLIC_HOME'" x-cloak class="space-y-6">
+      <!-- Light Bluescale Hero Banner -->
+      <div class="acad-panel-ice p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div class="space-y-2 max-w-3xl">
+          <div class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-700 bg-white/80 border border-blue-200 px-3 py-1 rounded-full">
+            <span class="dot-blue"></span> TESOL Research Collaboration Network (TERECONET)
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-[#0F294A] tracking-tight">
+            TERECONET Academic Symposiums &amp; Miniconferences
+          </h1>
+          <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
+            Explore Calls for Proposals, featured keynote speakers, and published programmes across TERECONET scholarly meetings. Submit form-based abstracts for supportive double-blind peer review.
+          </p>
+        </div>
+        <div class="flex flex-col sm:flex-row md:flex-col gap-2.5 shrink-0">
+          <button x-show="!user" @click="openAuthModal('REGISTER')" class="btn-blue text-xs py-2.5 px-5">
+            Create Presenter / Reviewer Account
+          </button>
+          <button x-show="user" @click="activeView = 'MY_SUBMISSIONS'" class="btn-navy text-xs py-2.5 px-5">
+            View My Proposals (<span x-text="mySubmissions.length"></span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- Filter Pills -->
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button @click="homeTypeFilter = 'ALL'"
+                  :class="homeTypeFilter === 'ALL' ? 'btn-navy py-1.5 px-3.5 text-xs' : 'btn-secondary py-1.5 px-3.5 text-xs'">
+            Active &amp; Upcoming
+          </button>
+          <button @click="homeTypeFilter = 'Symposium'"
+                  :class="homeTypeFilter === 'Symposium' ? 'btn-navy py-1.5 px-3.5 text-xs' : 'btn-secondary py-1.5 px-3.5 text-xs'">
+            Symposiums
+          </button>
+          <button @click="homeTypeFilter = 'Miniconference'"
+                  :class="homeTypeFilter === 'Miniconference' ? 'btn-navy py-1.5 px-3.5 text-xs' : 'btn-secondary py-1.5 px-3.5 text-xs'">
+            Miniconferences
+          </button>
+          <button @click="homeTypeFilter = 'ARCHIVED'"
+                  :class="homeTypeFilter === 'ARCHIVED' ? 'btn-navy py-1.5 px-3.5 text-xs' : 'btn-secondary py-1.5 px-3.5 text-xs'">
+            Past Archive (<span x-text="archivedMeetingsCount"></span>)
+          </button>
+        </div>
+        <div class="text-xs text-slate-500">All dates in <span class="font-mono-code font-semibold text-slate-700">dd/mm/yyyy</span> (GMT+7)</div>
+      </div>
+
+      <!-- Running & Upcoming Event Cards -->
+      <div x-show="filteredPublicMeetings.length === 0" class="acad-card p-8 text-center text-sm text-slate-500">
+        No academic meetings match the selected filter right now.
+      </div>
+
+      <div class="grid grid-cols-1 gap-5">
+        <template x-for="m in filteredPublicMeetings" :key="m.meetingId">
+          <article class="acad-card acad-card-hover p-6 flex flex-col justify-between gap-5">
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="status-badge" :class="statusBadgeClass(m.status)">
+                    <span :class="m.status === 'CALL_OPEN' ? 'dot-open' : 'dot-blue'"></span>
+                    <span x-text="statusLabel(m.status)"></span>
+                  </span>
+                  <span class="status-badge badge-ice" x-text="m.meetingType"></span>
+                  <span class="status-badge" x-text="m.mode"></span>
+                  <span class="text-xs font-mono-code text-slate-500" x-text="m.meetingCode"></span>
+                </div>
+                <div class="text-xs font-semibold text-[#0F2D5C]">
+                  Event Date: <span class="font-mono-code" x-text="m.endDateDisplay && m.endDateDisplay !== m.startDateDisplay && m.endDateDisplay !== 'TBA' ? (m.startDateDisplay + ' – ' + m.endDateDisplay) : m.startDateDisplay"></span>
+                </div>
+              </div>
+
+              <div>
+                <h2 class="text-xl font-bold text-[#0F294A] cursor-pointer hover:text-blue-700"
+                    @click="openMeetingMicrosite(m.meetingId, 'CFP')"
+                    x-text="m.title"></h2>
+                <p x-show="m.subtitle" class="text-sm font-medium text-blue-800/80 mt-0.5" x-text="m.subtitle"></p>
+              </div>
+
+              <p x-show="m.shortSummary" class="text-sm text-slate-600 leading-relaxed line-clamp-3" x-text="m.shortSummary"></p>
+            </div>
+
+            <!-- Key Dates Strip & Quick Subsection Links -->
+            <div class="pt-4 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-600">
+                <div><span class="text-slate-400">Abstract Deadline:</span> <strong class="font-mono-code text-slate-800" x-text="m.cfpCloseDisplay"></strong></div>
+                <div><span class="text-slate-400">Notification:</span> <strong class="font-mono-code text-slate-800" x-text="m.notificationDisplay"></strong></div>
+                <div x-show="m.venueSummary"><span class="text-slate-400">Venue:</span> <span class="text-slate-700" x-text="m.venueSummary"></span></div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button @click="openMeetingMicrosite(m.meetingId, 'CFP')" class="btn-secondary text-xs py-1.5 px-3">
+                  Call &amp; Details
+                </button>
+                <button @click="openMeetingMicrosite(m.meetingId, 'SPEAKERS')" class="btn-secondary text-xs py-1.5 px-3">
+                  Speakers
+                </button>
+                <button @click="openMeetingMicrosite(m.meetingId, 'PROGRAMME')" class="btn-secondary text-xs py-1.5 px-3">
+                  Programme
+                </button>
+                <button x-show="m.status === 'CALL_OPEN'" @click="startNewProposal(m)" class="btn-blue text-xs py-1.5 px-4">
+                  Submit Proposal
+                </button>
+              </div>
+            </div>
+          </article>
+        </template>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- VIEW 2: DEDICATED EVENT MICROSITE (CALLS, SPEAKERS, PROGRAMME...)  -->
+    <!-- ================================================================== -->
+    <section x-show="activeView === 'MEETING_MICROSITE' && currentMicrosite" x-cloak class="space-y-6">
+      <div>
+        <button @click="goHome()" class="text-xs font-semibold text-blue-700 hover:underline inline-flex items-center gap-1">
+          &larr; Back to All TERECONET Meetings
+        </button>
+      </div>
+
+      <!-- Event Microsite Header Card -->
+      <div class="acad-card overflow-hidden">
+        <div class="bg-gradient-to-r from-[#EFF6FF] via-[#F8FAFC] to-white p-6 sm:p-8 border-b border-slate-200">
+          <div class="flex flex-wrap items-center gap-2 mb-3">
+            <span class="status-badge" :class="statusBadgeClass(currentMicrosite.status)" x-text="statusLabel(currentMicrosite.status)"></span>
+            <span class="status-badge badge-ice" x-text="currentMicrosite.meetingType"></span>
+            <span class="status-badge" x-text="currentMicrosite.mode"></span>
+            <span class="text-xs font-mono-code text-slate-500" x-text="currentMicrosite.meetingCode"></span>
+          </div>
+
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-[#0F294A]" x-text="currentMicrosite.title"></h1>
+          <p x-show="currentMicrosite.subtitle" class="text-sm sm:text-base text-blue-900/80 font-medium mt-1.5" x-text="currentMicrosite.subtitle"></p>
+
+          <div class="mt-5 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs sm:text-sm text-slate-700">
+              <div><span class="text-slate-500">Dates:</span> <strong class="font-mono-code" x-text="currentMicrosite.endDateDisplay && currentMicrosite.endDateDisplay !== currentMicrosite.startDateDisplay && currentMicrosite.endDateDisplay !== 'TBA' ? (currentMicrosite.startDateDisplay + ' – ' + currentMicrosite.endDateDisplay) : currentMicrosite.startDateDisplay"></strong></div>
+              <div x-show="currentMicrosite.venueSummary"><span class="text-slate-500">Venue / Platform:</span> <strong x-text="currentMicrosite.venueSummary"></strong></div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button x-show="currentMicrosite.status === 'CALL_OPEN'"
+                      @click="startNewProposal(currentMicrosite)"
+                      class="btn-blue text-xs sm:text-sm py-2 px-4">
+                Submit Presentation Proposal
+              </button>
+              <a x-show="currentMicrosite.attendeeRegistrationUrl"
+                 :href="currentMicrosite.attendeeRegistrationUrl"
+                 target="_blank" rel="noopener"
+                 class="btn-secondary text-xs sm:text-sm py-2 px-4">
+                Register as Participant &nearr;
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subsection Navigation Tabs -->
+        <div class="px-4 sm:px-8 bg-white flex overflow-x-auto border-b border-slate-100">
+          <button @click="micrositeTab = 'CFP'"
+                  class="subnav-tab" :class="micrositeTab === 'CFP' ? 'subnav-tab-active' : ''">
+            Overview &amp; Call for Proposals
+          </button>
+          <button @click="micrositeTab = 'SPEAKERS'"
+                  class="subnav-tab" :class="micrositeTab === 'SPEAKERS' ? 'subnav-tab-active' : ''">
+            Keynote &amp; Featured Speakers (<span x-text="(currentMicrosite.speakers || []).length"></span>)
+          </button>
+          <button @click="micrositeTab = 'PROGRAMME'"
+                  class="subnav-tab" :class="micrositeTab === 'PROGRAMME' ? 'subnav-tab-active' : ''">
+            Programme &amp; Abstracts
+          </button>
+          <button @click="micrositeTab = 'COMMITTEES'"
+                  class="subnav-tab" :class="micrositeTab === 'COMMITTEES' ? 'subnav-tab-active' : ''">
+            Committees &amp; Practical Info
+          </button>
+        </div>
+      </div>
+
+      <!-- SUBSECTION 1: OVERVIEW & CALL FOR PROPOSALS -->
+      <div x-show="micrositeTab === 'CFP'" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 space-y-6">
+          <div class="acad-card p-6 space-y-4">
+            <h2 class="text-lg tereconet-section-title">About the Meeting &amp; Call for Proposals</h2>
+            <p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line"
+               x-text="(currentMicrosite.overviewCfp && currentMicrosite.overviewCfp.summary) || currentMicrosite.shortSummary"></p>
+
+            <div x-show="currentMicrosite.overviewCfp && (currentMicrosite.overviewCfp.themes || []).length > 0" class="pt-2 space-y-2">
+              <h3 class="text-sm font-bold text-[#0F294A]">Sub-Themes &amp; Tracks</h3>
+              <ul class="space-y-1.5 text-sm text-slate-700 list-disc pl-5">
+                <template x-for="(th, idx) in (currentMicrosite.overviewCfp.themes || [])" :key="idx">
+                  <li x-text="th"></li>
+                </template>
+              </ul>
+            </div>
+
+            <div x-show="currentMicrosite.submissionForm && (currentMicrosite.submissionForm.formats || []).length > 0" class="pt-2 space-y-2">
+              <h3 class="text-sm font-bold text-[#0F294A]">Presentation Formats</h3>
+              <div class="flex flex-wrap gap-2">
+                <template x-for="(fmt, fIdx) in (currentMicrosite.submissionForm.formats || [])" :key="fIdx">
+                  <span class="status-badge badge-ice" x-text="fmt"></span>
+                </template>
+              </div>
+            </div>
+
+            <div x-show="currentMicrosite.overviewCfp && (currentMicrosite.overviewCfp.guidelines || []).length > 0" class="pt-2 space-y-2">
+              <h3 class="text-sm font-bold text-[#0F294A]">Submission &amp; Double-Blind Review Guidelines</h3>
+              <ul class="space-y-1.5 text-sm text-slate-700 list-disc pl-5">
+                <template x-for="(gl, gIdx) in (currentMicrosite.overviewCfp.guidelines || [])" :key="gIdx">
+                  <li x-text="gl"></li>
+                </template>
+              </ul>
+            </div>
+
+            <div x-show="currentMicrosite.overviewCfp && currentMicrosite.overviewCfp.importantNotes"
+                 class="acad-panel-ice p-4 text-xs text-[#0F2D5C] leading-relaxed"
+                 x-text="currentMicrosite.overviewCfp.importantNotes"></div>
+          </div>
+        </div>
+
+        <!-- Sidebar: Key Dates Table (dd/mm/yyyy) & Quick Actions -->
+        <div class="space-y-5">
+          <div class="acad-card p-5 space-y-4">
+            <h3 class="text-sm tereconet-section-title">Important Dates (<span class="font-mono-code">dd/mm/yyyy</span>)</h3>
+            <dl class="space-y-2.5 text-xs">
+              <div class="flex justify-between py-1.5 border-b border-slate-100">
+                <dt class="text-slate-500">Call Opens</dt>
+                <dd class="font-mono-code font-semibold text-slate-800" x-text="currentMicrosite.cfpOpenDisplay"></dd>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-slate-100">
+                <dt class="text-slate-500">Submission Deadline</dt>
+                <dd class="font-mono-code font-bold text-blue-700" x-text="currentMicrosite.cfpCloseDisplay"></dd>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-slate-100">
+                <dt class="text-slate-500">Review Notification</dt>
+                <dd class="font-mono-code font-semibold text-slate-800" x-text="currentMicrosite.notificationDisplay"></dd>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-slate-100">
+                <dt class="text-slate-500">Presenter RSVP Due</dt>
+                <dd class="font-mono-code font-semibold text-slate-800" x-text="currentMicrosite.rsvpDeadlineDisplay"></dd>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-slate-100">
+                <dt class="text-slate-500">Participant Reg. Deadline</dt>
+                <dd class="font-mono-code font-semibold text-slate-800" x-text="currentMicrosite.registrationDeadlineDisplay"></dd>
+              </div>
+              <div class="flex justify-between py-1.5">
+                <dt class="text-slate-500">Meeting Date(s)</dt>
+                <dd class="font-mono-code font-bold text-[#0F294A]"
+                    x-text="currentMicrosite.endDateDisplay && currentMicrosite.endDateDisplay !== currentMicrosite.startDateDisplay && currentMicrosite.endDateDisplay !== 'TBA' ? (currentMicrosite.startDateDisplay + ' – ' + currentMicrosite.endDateDisplay) : currentMicrosite.startDateDisplay"></dd>
+              </div>
+            </dl>
+
+            <div class="pt-2 space-y-2">
+              <button x-show="currentMicrosite.status === 'CALL_OPEN'"
+                      @click="startNewProposal(currentMicrosite)"
+                      class="btn-blue w-full py-2.5 text-xs">
+                Submit Proposal Form
+              </button>
+              <a x-show="currentMicrosite.attendeeRegistrationUrl"
+                 :href="currentMicrosite.attendeeRegistrationUrl"
+                 target="_blank" rel="noopener"
+                 class="btn-secondary w-full py-2 text-xs">
+                External Participant Registration &nearr;
+              </a>
+            </div>
+          </div>
+
+          <div class="acad-card-subtle p-4 text-xs text-slate-600 space-y-1">
+            <div class="font-semibold text-[#0F294A]">Enquiries &amp; Secretariat</div>
+            <div>Email: <a :href="'mailto:' + (currentMicrosite.contactEmail || 'tereconet.management@gmail.com')" class="text-blue-700 hover:underline" x-text="currentMicrosite.contactEmail || 'tereconet.management@gmail.com'"></a></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBSECTION 2: KEYNOTE & FEATURED SPEAKERS -->
+      <div x-show="micrositeTab === 'SPEAKERS'" class="space-y-4">
+        <div x-show="(currentMicrosite.speakers || []).length === 0" class="acad-card p-8 text-center text-sm text-slate-500">
+          Keynote and featured speaker announcements will be posted here shortly.
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <template x-for="sp in (currentMicrosite.speakers || [])" :key="sp.speakerId">
+            <div class="acad-card p-6 flex flex-col sm:flex-row gap-4">
+              <template x-if="sp.photoUrl">
+                <img :src="sp.photoUrl" :alt="sp.name" class="w-20 h-20 rounded-full object-cover border border-blue-200 shrink-0" />
+              </template>
+              <template x-if="!sp.photoUrl">
+                <div class="w-16 h-16 rounded-full bg-blue-50 border border-blue-200 text-[#0F2D5C] flex items-center justify-center font-bold text-lg shrink-0"
+                     x-text="(sp.name || 'S').slice(0, 1).toUpperCase()"></div>
+              </template>
+              <div class="space-y-1.5 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="status-badge badge-royal" x-text="sp.roleLabel || 'Keynote Speaker'"></span>
+                  <span x-show="sp.sessionTag" class="text-[11px] font-mono-code text-slate-500" x-text="sp.sessionTag"></span>
+                </div>
+                <h3 class="text-base font-bold text-[#0F294A]" x-text="sp.name"></h3>
+                <div class="text-xs font-medium text-slate-600" x-text="sp.affiliation"></div>
+                <div x-show="sp.talkTitle" class="text-sm font-semibold text-blue-800 pt-1" x-text="sp.talkTitle"></div>
+                <p x-show="sp.bio" class="text-xs text-slate-600 leading-relaxed pt-1 whitespace-pre-line" x-text="sp.bio"></p>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- SUBSECTION 3: PROGRAMME & SCHEDULE -->
+      <div x-show="micrositeTab === 'PROGRAMME'" class="space-y-5">
+        <template x-if="!currentMicrosite.programmePublished">
+          <div class="acad-card p-8 text-center space-y-2">
+            <div class="text-base font-bold text-[#0F294A]">Official Programme &amp; Book of Abstracts To Be Announced</div>
+            <p class="text-sm text-slate-600 max-w-xl mx-auto">
+              The detailed session timetable and presentation abstracts will be published here following peer-review notifications (<span class="font-mono-code font-semibold" x-text="currentMicrosite.notificationDisplay"></span>) and presenter confirmations.
+            </p>
+          </div>
+        </template>
+
+        <template x-if="currentMicrosite.programmePublished">
+          <div class="space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <button @click="programmeDayFilter = 'ALL'"
+                        :class="programmeDayFilter === 'ALL' ? 'btn-navy py-1.5 px-3 text-xs' : 'btn-secondary py-1.5 px-3 text-xs'">
+                  All Days
+                </button>
+                <template x-for="dayStr in micrositeProgrammeDays" :key="dayStr">
+                  <button @click="programmeDayFilter = dayStr"
+                          :class="programmeDayFilter === dayStr ? 'btn-navy py-1.5 px-3 text-xs font-mono-code' : 'btn-secondary py-1.5 px-3 text-xs font-mono-code'"
+                          x-text="dayStr"></button>
+                </template>
+              </div>
+              <button @click="openPrintableBookOfAbstracts()" class="btn-ice text-xs py-1.5 px-3.5">
+                Printable Book of Abstracts (PDF)
+              </button>
+            </div>
+
+            <div class="space-y-4">
+              <template x-for="sess in filteredMicrositeSessions" :key="sess.sessionId">
+                <div class="acad-card overflow-hidden">
+                  <div class="bg-slate-50 px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div class="space-y-0.5">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-mono-code font-bold text-blue-700" x-text="(sess.dayDateDisplay !== 'TBA' ? sess.dayDateDisplay + ' | ' : '') + sess.timeSlot"></span>
+                        <span class="status-badge badge-ice" x-text="sess.sessionType"></span>
+                      </div>
+                      <h3 class="text-base font-bold text-[#0F294A]" x-text="sess.title"></h3>
+                    </div>
+                    <div class="text-xs text-slate-600 text-right">
+                      <div x-show="sess.roomOrLinkNote"><strong>Room / Access:</strong> <span x-text="sess.roomOrLinkNote"></span></div>
+                      <div x-show="sess.moderator"><strong>Chair / Moderator:</strong> <span x-text="sess.moderator"></span></div>
+                    </div>
+                  </div>
+
+                  <div class="p-5 space-y-4">
+                    <p x-show="sess.customDescription" class="text-xs text-slate-600 leading-relaxed" x-text="sess.customDescription"></p>
+
+                    <div x-show="(sess.presentations || []).length > 0" class="space-y-3">
+                      <template x-for="(talk, tIdx) in sess.presentations" :key="talk.submissionId">
+                        <div class="border border-slate-200 rounded-lg p-4 bg-white space-y-2">
+                          <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div class="space-y-1">
+                              <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-[11px] font-mono-code text-slate-400" x-text="'#' + (tIdx + 1) + ' (' + talk.submissionId + ')'"></span>
+                                <span x-show="talk.format" class="status-badge text-[11px]" x-text="talk.format"></span>
+                                <span x-show="talk.tereconetFunded" class="status-badge badge-funded text-[11px]">
+                                  ★ TERECONET Funded Research
+                                </span>
+                              </div>
+                              <h4 class="text-sm font-bold text-[#0F294A]" x-text="talk.title"></h4>
+                              <div class="text-xs text-slate-600">
+                                <template x-for="(au, aIdx) in (talk.authors || [])" :key="aIdx">
+                                  <span>
+                                    <strong x-text="au.name"></strong><span x-show="au.isPresenting" class="text-blue-700 font-medium"> (Presenter)</span><span x-show="au.affiliation" x-text="' — ' + au.affiliation"></span><span x-show="aIdx < talk.authors.length - 1">; </span>
+                                  </span>
+                                </template>
+                              </div>
+                            </div>
+                            <button @click="toggleTalkAbstract(talk.submissionId)" class="btn-secondary text-xs py-1 px-2.5 shrink-0">
+                              <span x-text="expandedTalkIds[talk.submissionId] ? 'Hide Abstract' : 'View Abstract'"></span>
+                            </button>
+                          </div>
+
+                          <div x-show="expandedTalkIds[talk.submissionId]" x-cloak class="pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-700">
+                            <p class="leading-relaxed whitespace-pre-line" x-text="talk.abstractText"></p>
+                            <div x-show="talk.keywords" class="text-slate-500"><strong>Keywords:</strong> <span x-text="talk.keywords"></span></div>
+                            <div x-show="talk.tereconetFunded" class="text-[11px] text-blue-800 bg-blue-50/70 px-3 py-1.5 rounded">
+                              Acknowledgement: Supported by a TERECONET Research Grant<span x-show="talk.tereconetGrantRef" x-text="' (' + talk.tereconetGrantRef + ')'"></span>.
+                            </div>
+                          </div>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- SUBSECTION 4: COMMITTEES & PRACTICAL INFO -->
+      <div x-show="micrositeTab === 'COMMITTEES'" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="acad-card p-6 space-y-4">
+          <h3 class="text-base tereconet-section-title">Organising &amp; Scientific Committees</h3>
+          <div x-show="(currentMicrosite.convenors || []).length > 0" class="space-y-1.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-800">Meeting Convenors</div>
+            <ul class="text-sm text-slate-700 list-disc pl-5 space-y-1">
+              <template x-for="(cv, cIdx) in currentMicrosite.convenors" :key="cIdx">
+                <li x-text="cv.fullName"></li>
+              </template>
+            </ul>
+          </div>
+          <div x-show="currentMicrosite.committeeInfo && (currentMicrosite.committeeInfo.organisingCommittee || []).length > 0" class="space-y-1.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-800">Organising Committee</div>
+            <ul class="text-sm text-slate-700 list-disc pl-5 space-y-1">
+              <template x-for="(oc, oIdx) in currentMicrosite.committeeInfo.organisingCommittee" :key="oIdx">
+                <li x-text="oc"></li>
+              </template>
+            </ul>
+          </div>
+          <div x-show="currentMicrosite.committeeInfo && (currentMicrosite.committeeInfo.scientificCommittee || []).length > 0" class="space-y-1.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-800">Scientific &amp; Peer Review Panel</div>
+            <ul class="text-sm text-slate-700 list-disc pl-5 space-y-1">
+              <template x-for="(sc, sIdx) in currentMicrosite.committeeInfo.scientificCommittee" :key="sIdx">
+                <li x-text="sc"></li>
+              </template>
+            </ul>
+          </div>
+        </div>
+
+        <div class="acad-card p-6 space-y-4">
+          <h3 class="text-base tereconet-section-title">Venue, Access &amp; Participant Registration</h3>
+          <p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line"
+             x-text="(currentMicrosite.committeeInfo && currentMicrosite.committeeInfo.venueAccessNotes) || currentMicrosite.venueSummary || 'Access instructions will be emailed to registered participants prior to the meeting.'"></p>
+
+          <div x-show="currentMicrosite.attendeeRegistrationUrl" class="acad-panel-ice p-4 space-y-2.5">
+            <div class="text-xs font-bold text-[#0F2D5C]">Participant &amp; Presenter Registration</div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              General attendees and accepted presenters register for event participation via the dedicated TERECONET Event System (Deadline: <span class="font-mono-code font-semibold" x-text="currentMicrosite.registrationDeadlineDisplay"></span>).
+            </p>
+            <a :href="currentMicrosite.attendeeRegistrationUrl" target="_blank" rel="noopener" class="btn-navy text-xs py-2 px-4">
+              Open TERECONET Participant Registration &nearr;
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- VIEW 3: PRINTABLE BOOK OF ABSTRACTS                                -->
+    <!-- ================================================================== -->
+    <section x-show="activeView === 'PRINT_BOOKLET' && currentMicrosite" x-cloak class="space-y-6">
+      <div class="flex items-center justify-between no-print acad-panel-ice p-4">
+        <button @click="activeView = 'MEETING_MICROSITE'; micrositeTab = 'PROGRAMME'" class="btn-secondary text-xs">
+          &larr; Back to Meeting Programme
+        </button>
+        <button @click="triggerBrowserPrint()" class="btn-blue text-xs">
+          Print / Save as PDF
+        </button>
+      </div>
+
+      <div class="acad-card p-8 space-y-6 bg-white">
+        <div class="border-b-2 border-[#0F2D5C] pb-5 space-y-1">
+          <div class="text-xs font-bold uppercase tracking-widest text-blue-800">TESOL Research Collaboration Network (TERECONET)</div>
+          <h1 class="text-2xl font-extrabold text-[#0F294A]" x-text="currentMicrosite.title + ' — Book of Abstracts'"></h1>
+          <div class="text-xs text-slate-600">
+            Dates: <span class="font-mono-code font-semibold" x-text="currentMicrosite.startDateDisplay"></span>
+            <span x-show="currentMicrosite.endDateDisplay && currentMicrosite.endDateDisplay !== currentMicrosite.startDateDisplay"> &ndash; <span class="font-mono-code font-semibold" x-text="currentMicrosite.endDateDisplay"></span></span>
+            &bull; <span x-text="currentMicrosite.venueSummary"></span>
+          </div>
+        </div>
+
+        <template x-for="sess in (currentMicrosite.programmeSessions || [])" :key="sess.sessionId">
+          <div class="space-y-4 pt-2">
+            <div class="bg-slate-100 px-4 py-2.5 rounded border-l-4 border-[#0F2D5C]">
+              <div class="text-xs font-mono-code font-bold text-blue-800" x-text="(sess.dayDateDisplay !== 'TBA' ? sess.dayDateDisplay + ' | ' : '') + sess.timeSlot + (sess.roomOrLinkNote ? ' | ' + sess.roomOrLinkNote : '')"></div>
+              <div class="text-base font-bold text-[#0F294A]" x-text="sess.title"></div>
+              <div x-show="sess.moderator" class="text-xs text-slate-600">Session Chair: <span x-text="sess.moderator"></span></div>
+            </div>
+
+            <template x-for="talk in (sess.presentations || [])" :key="talk.submissionId">
+              <div class="pl-3 border-b border-slate-200 pb-4 space-y-1.5">
+                <div class="text-sm font-bold text-[#0F294A]" x-text="talk.title + ' (' + talk.submissionId + ')'"></div>
+                <div class="text-xs text-slate-700">
+                  <template x-for="(au, aIdx) in (talk.authors || [])" :key="aIdx">
+                    <span><strong x-text="au.name"></strong> (<span x-text="au.affiliation"></span>)<span x-show="aIdx < talk.authors.length - 1">; </span></span>
+                  </template>
+                </div>
+                <p class="text-xs text-slate-800 leading-relaxed whitespace-pre-line pt-1" x-text="talk.abstractText"></p>
+                <div x-show="talk.keywords" class="text-[11px] text-slate-500"><strong>Keywords:</strong> <span x-text="talk.keywords"></span></div>
+                <div x-show="talk.tereconetFunded" class="text-[11px] italic text-blue-900">
+                  * Research supported by TERECONET<span x-show="talk.tereconetGrantRef" x-text="' (' + talk.tereconetGrantRef + ')'"></span>.
+                </div>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- VIEW 4: MY SUBMISSIONS DASHBOARD & ACCEPTED PRESENTER RSVP         -->
+    <!-- ================================================================== -->
+    <section x-show="activeView === 'MY_SUBMISSIONS'" x-cloak class="space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-xl font-bold text-[#0F294A]">My Presentation Proposals</h1>
+          <p class="text-xs text-slate-500">Track double-blind peer review status, revise abstracts, and confirm presenter participation.</p>
+        </div>
+        <button @click="goHome()" class="btn-secondary text-xs">+ Submit to an Open Call</button>
+      </div>
+
+      <div x-show="mySubmissions.length === 0" class="acad-card p-8 text-center space-y-3">
+        <div class="text-sm text-slate-600">You have not submitted any proposals yet.</div>
+        <button @click="goHome()" class="btn-blue text-xs">Browse Open Calls for Proposals</button>
+      </div>
+
+      <div class="space-y-4">
+        <template x-for="sub in mySubmissions" :key="sub.submissionId">
+          <div class="acad-card p-6 space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono-code text-xs font-bold text-[#0F2D5C]" x-text="sub.submissionId"></span>
+                  <span class="status-badge" :class="statusBadgeClass(sub.status)" x-text="statusLabel(sub.status)"></span>
+                  <span x-show="sub.status === 'ACCEPTED'" class="status-badge" :class="statusBadgeClass(sub.rsvpStatus)" x-text="'RSVP: ' + sub.rsvpStatus"></span>
+                  <span x-show="sub.tereconetFunded === 'YES'" class="status-badge badge-funded">TERECONET Funded</span>
+                </div>
+                <h2 class="text-lg font-bold text-[#0F294A]" x-text="sub.title || '(Untitled Draft)'"></h2>
+                <div class="text-xs text-slate-500">
+                  Meeting: <strong class="text-slate-700" x-text="sub.meetingTitle"></strong>
+                  &bull; Format: <span x-text="sub.allocatedFormat || sub.requestedFormat"></span>
+                  &bull; Last Updated: <span class="font-mono-code" x-text="sub.updatedAtDisplay"></span>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button x-show="sub.status === 'DRAFT' || sub.status === 'REVISE_ABSTRACT'"
+                        @click="editExistingSubmission(sub)"
+                        class="btn-blue text-xs py-1.5 px-3.5">
+                  <span x-text="sub.status === 'REVISE_ABSTRACT' ? 'Edit &amp; Resubmit Abstract' : 'Continue Editing Draft'"></span>
+                </button>
+                <button x-show="sub.status === 'ACCEPTED' && sub.rsvpStatus !== 'WITHDRAWN'"
+                        @click="openPresenterRsvpModal(sub)"
+                        class="btn-navy text-xs py-1.5 px-3.5">
+                  <span x-text="sub.rsvpStatus === 'CONFIRMED' ? 'Update Presenter RSVP' : 'Confirm Presenter Slot &amp; Registration'"></span>
+                </button>
+                <button x-show="sub.status !== 'WITHDRAWN' && sub.status !== 'DECLINED'"
+                        @click="withdrawMySubmission(sub)"
+                        class="btn-secondary text-xs py-1.5 px-3 text-red-700">
+                  Withdraw
+                </button>
+              </div>
+            </div>
+
+            <!-- Option A Handoff Banner when ACCEPTED -->
+            <div x-show="sub.status === 'ACCEPTED'" class="acad-panel-ice p-4 space-y-2.5">
+              <div class="text-xs font-bold text-[#0F2D5C]">Congratulations! Action Required to Finalise Your Programme Slot:</div>
+              <ol class="text-xs text-slate-700 list-decimal pl-5 space-y-1">
+                <li>
+                  <strong>Step 1 (Participant Registration):</strong> Register as a meeting participant via the official TERECONET Event System by <span class="font-mono-code font-semibold" x-text="sub.registrationDeadlineDisplay"></span>.
+                  <a x-show="sub.attendeeRegistrationUrl" :href="sub.attendeeRegistrationUrl" target="_blank" rel="noopener" class="text-blue-700 font-semibold underline ml-1">Open Participant Registration Page &nearr;</a>
+                </li>
+                <li>
+                  <strong>Step 2 (Presenter RSVP):</strong> Click <em>"Confirm Presenter Slot &amp; Registration"</em> above by <span class="font-mono-code font-semibold" x-text="sub.rsvpDeadlineDisplay"></span> so your talk is scheduled into the published programme.
+                </li>
+              </ol>
+            </div>
+
+            <!-- Chair & Anonymous Reviewer Feedback -->
+            <div x-show="sub.chairDecisionNote || (sub.reviewerFeedback && sub.reviewerFeedback.length > 0)"
+                 class="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-3 text-xs">
+              <div class="font-bold text-[#0F294A]">Committee &amp; Peer Review Feedback</div>
+              <div x-show="sub.chairDecisionNote" class="p-3 bg-white rounded border border-slate-200">
+                <div class="font-semibold text-blue-900 mb-1">Chair / Committee Note:</div>
+                <div class="whitespace-pre-line text-slate-700" x-text="sub.chairDecisionNote"></div>
+              </div>
+              <template x-for="(rf, rIdx) in (sub.reviewerFeedback || [])" :key="rIdx">
+                <div class="p-3 bg-white rounded border border-slate-200">
+                  <div class="font-semibold text-slate-800 mb-1" x-text="rf.reviewerLabel"></div>
+                  <div class="whitespace-pre-line text-slate-700" x-text="rf.commentsToAuthor"></div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- VIEW 5: CUSTOMISABLE FORM-BASED PROPOSAL EDITOR                    -->
+    <!-- ================================================================== -->
+    <section x-show="activeView === 'SUBMISSION_EDITOR'" x-cloak class="space-y-6">
+      <div class="flex items-center justify-between">
+        <button @click="activeView = mySubmissions.length ? 'MY_SUBMISSIONS' : 'MEETING_MICROSITE'"
+                class="text-xs font-semibold text-blue-700 hover:underline">
+          &larr; Cancel &amp; Go Back
+        </button>
+        <span class="status-badge badge-ice" x-text="activeSubmissionMeeting.meetingCode + ' — ' + statusLabel(submissionDraft.status)"></span>
+      </div>
+
+      <div class="acad-card p-6 sm:p-8 space-y-6">
+        <div class="border-b border-slate-200 pb-4">
+          <h1 class="text-xl font-bold text-[#0F294A]" x-text="submissionDraft.submissionId ? ('Edit Proposal ' + submissionDraft.submissionId) : 'Submit Presentation Proposal'"></h1>
+          <p class="text-xs text-slate-600 mt-1" x-text="activeSubmissionMeeting.title"></p>
+        </div>
+
+        <!-- PART A: NON-BLIND AUTHOR & TERECONET FUNDING METADATA -->
+        <div class="acad-panel-ice p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-[#0F2D5C]">Part A: Presenter Details &amp; TERECONET Funding Declaration</h2>
+              <p class="text-xs text-slate-600">Automatically hidden from anonymous peer reviewers during double-blind review.</p>
+            </div>
+            <button type="button" @click="addAuthorRow()" class="btn-secondary text-xs py-1 px-3">+ Add Co-Presenter / Co-Author</button>
+          </div>
+
+          <div class="space-y-2.5">
+            <template x-for="(au, idx) in submissionDraft.authors" :key="idx">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-white p-3 rounded-lg border border-blue-100 items-center">
+                <div class="sm:col-span-4">
+                  <input type="text" x-model="au.name" placeholder="Full Name *" class="acad-input text-xs" />
+                </div>
+                <div class="sm:col-span-4">
+                  <input type="text" x-model="au.affiliation" placeholder="Institution / Affiliation *" class="acad-input text-xs" />
+                </div>
+                <div class="sm:col-span-2">
+                  <input type="email" x-model="au.email" placeholder="Email" class="acad-input text-xs" />
+                </div>
+                <div class="sm:col-span-2 flex items-center justify-between gap-2 text-xs">
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
+                    <input type="checkbox" x-model="au.isPresenting" class="rounded border-slate-300" />
+                    <span>Presenter</span>
+                  </label>
+                  <button type="button" x-show="submissionDraft.authors.length > 1" @click="removeAuthorRow(idx)" class="text-red-600 hover:underline text-xs">✕</button>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Presenter Biographical Note(s) (50–100 words, third person) *</label>
+            <textarea x-model="submissionDraft.presenterBios" rows="3" class="acad-input text-xs" placeholder="Brief academic bio for session chairs and the programme booklet..."></textarea>
+          </div>
+
+          <!-- TERECONET Funding Question (Replaces Affiliate Proof Requirement) -->
+          <div class="bg-white p-4 rounded-lg border border-blue-200 space-y-3">
+            <div class="text-xs font-bold text-[#0F2D5C]">
+              Was the project or study reported in this proposal funded by TERECONET (e.g., TESS Research Grant)? *
+            </div>
+            <div class="flex flex-wrap items-center gap-6 text-xs">
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="radio" value="NO" x-model="submissionDraft.tereconetFunded" />
+                <span>No</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-blue-800">
+                <input type="radio" value="YES" x-model="submissionDraft.tereconetFunded" />
+                <span>Yes — Funded by TERECONET</span>
+              </label>
+            </div>
+            <div x-show="submissionDraft.tereconetFunded === 'YES'" class="pt-1">
+              <label class="block text-xs font-medium text-slate-600 mb-1">TERECONET Grant Reference / Cohort (Optional, e.g., TESS-2026-04 — hidden from blind reviewers)</label>
+              <input type="text" x-model="submissionDraft.tereconetGrantRef" class="acad-input text-xs" placeholder="e.g., TESS Research Grant / Grant ID" />
+            </div>
+          </div>
+        </div>
+
+        <!-- PART B: BLINDED PROPOSAL & CUSTOMISABLE MEETING FIELDS -->
+        <div class="space-y-5">
+          <div class="border-b border-slate-200 pb-2">
+            <h2 class="text-sm font-bold text-[#0F294A]">Part B: Anonymous Proposal Content (Visible to Double-Blind Reviewers)</h2>
+            <p class="text-xs text-slate-500">Do NOT include author names, institutions, or grant numbers in the fields below.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Presentation Title *</label>
+            <input type="text" x-model="submissionDraft.title" class="acad-input" placeholder="Enter concise, descriptive presentation title" />
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div x-show="activeSubmissionMeeting.submissionForm && (activeSubmissionMeeting.submissionForm.formats || []).length > 0">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Requested Presentation Format *</label>
+              <select x-model="submissionDraft.requestedFormat" class="acad-input">
+                <option value="">-- Select Format --</option>
+                <template x-for="(fmt, fIdx) in (activeSubmissionMeeting.submissionForm.formats || [])" :key="fIdx">
+                  <option :value="fmt" x-text="fmt"></option>
+                </template>
+              </select>
+            </div>
+
+            <div x-show="activeSubmissionMeeting.submissionForm && (activeSubmissionMeeting.submissionForm.tracks || []).length > 0">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Thematic Track / Sub-Theme *</label>
+              <select x-model="submissionDraft.track" class="acad-input">
+                <option value="">-- Select Track --</option>
+                <template x-for="(trk, tIdx) in (activeSubmissionMeeting.submissionForm.tracks || [])" :key="tIdx">
+                  <option :value="trk" x-text="trk"></option>
+                </template>
+              </select>
+            </div>
+          </div>
+
+          <!-- Dynamic Custom Submission Fields -->
+          <template x-for="fld in ((activeSubmissionMeeting.submissionForm && activeSubmissionMeeting.submissionForm.fields) || [])" :key="fld.id">
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="text-xs font-semibold text-slate-800">
+                  <span x-text="fld.label"></span>
+                  <span x-show="fld.required" class="text-red-600">*</span>
+                </label>
+                <span x-show="fld.type === 'textarea' || fld.type === 'text'" class="text-[11px] font-mono-code text-slate-500">
+                  Words: <strong x-text="countWords(submissionDraft.blindAnswers[fld.id])"></strong>
+                  <span x-show="fld.minWords || fld.maxWords" x-text="' (Target: ' + (fld.minWords || 0) + '–' + (fld.maxWords || '∞') + ')'"></span>
+                </span>
+              </div>
+              <p x-show="fld.helpText" class="text-xs text-slate-500" x-text="fld.helpText"></p>
+
+              <template x-if="fld.type === 'textarea'">
+                <textarea x-model="submissionDraft.blindAnswers[fld.id]" rows="6" class="acad-input text-sm leading-relaxed"></textarea>
+              </template>
+
+              <template x-if="fld.type === 'text'">
+                <input type="text" x-model="submissionDraft.blindAnswers[fld.id]" class="acad-input text-sm" />
+              </template>
+
+              <template x-if="fld.type === 'select'">
+                <select x-model="submissionDraft.blindAnswers[fld.id]" class="acad-input text-sm">
+                  <option value="">-- Select --</option>
+                  <template x-for="(opt, oIdx) in (fld.options || [])" :key="oIdx">
+                    <option :value="opt" x-text="opt"></option>
+                  </template>
+                </select>
+              </template>
+
+              <template x-if="fld.type === 'radio'">
+                <div class="space-y-1.5 pt-1">
+                  <template x-for="(opt, oIdx) in (fld.options || [])" :key="oIdx">
+                    <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                      <input type="radio" :name="'rf_' + fld.id" :value="opt" x-model="submissionDraft.blindAnswers[fld.id]" />
+                      <span x-text="opt"></span>
+                    </label>
+                  </template>
+                </div>
+              </template>
+
+              <template x-if="fld.type === 'checkbox'">
+                <div class="space-y-1.5 pt-1">
+                  <template x-for="(opt, oIdx) in (fld.options || [])" :key="oIdx">
+                    <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                      <input type="checkbox"
+                             :checked="(submissionDraft.blindAnswers[fld.id] || []).indexOf(opt) !== -1"
+                             @change="toggleCheckboxAnswer(fld.id, opt)" />
+                      <span x-text="opt"></span>
+                    </label>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </template>
+
+          <div x-show="submissionDraft.status === 'REVISE_ABSTRACT'">
+            <label class="block text-xs font-semibold text-blue-900 mb-1">Brief Note on Abstract Revisions Made (Visible to Committee)</label>
+            <textarea x-model="submissionDraft.revisionNote" rows="2" class="acad-input text-xs" placeholder="Summarise how you addressed the committee's revision suggestions..."></textarea>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-end gap-3">
+          <button type="button" x-show="submissionDraft.status === 'DRAFT'" @click="saveProposal(false)" :disabled="busy" class="btn-secondary">
+            Save Draft
+          </button>
+          <button type="button" @click="saveProposal(true)" :disabled="busy" class="btn-blue px-6">
+            <span x-text="submissionDraft.status === 'REVISE_ABSTRACT' ? 'Submit Revised Abstract' : 'Submit Final Proposal'"></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- VIEW 6: DOUBLE-BLIND PEER REVIEWER SPLIT-PANE WORKSPACE            -->
+    <!-- ================================================================== -->
+    <section x-show="activeView === 'MY_REVIEWS'" x-cloak class="space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-xl font-bold text-[#0F294A]">Double-Blind Peer Review Workspace</h1>
+          <p class="text-xs text-slate-500">
+            All presenter identities, institutional affiliations, and funding declarations are strictly blinded.
+            <span x-show="guestReviewerInfo && !user" class="text-blue-700 font-semibold">
+              &bull; Accessing via One-Click Reviewer Link (<span x-text="guestReviewerInfo && guestReviewerInfo.name"></span>)
+            </span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Reviewer Assignment List (when signed in with multiple reviews) -->
+      <div x-show="myReviews.length > 0" class="flex flex-wrap gap-2">
+        <template x-for="rv in myReviews" :key="rv.reviewId">
+          <button @click="selectReviewForEvaluation(rv)"
+                  :class="selectedReviewAssignment && selectedReviewAssignment.reviewId === rv.reviewId ? 'btn-navy text-xs py-1.5 px-3.5' : 'btn-secondary text-xs py-1.5 px-3.5'">
+            <span class="font-mono-code" x-text="rv.submissionId"></span>
+            &mdash; <span x-text="rv.status"></span>
+          </button>
+        </template>
+      </div>
+
+      <div x-show="!selectedReviewAssignment && myReviews.length === 0" class="acad-card p-8 text-center text-sm text-slate-500">
+        No peer-review assignments are currently linked to your account.
+      </div>
+
+      <template x-if="selectedReviewAssignment">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- LEFT PANE (7 cols): STRICTLY BLINDED PROPOSAL -->
+          <div class="lg:col-span-7 acad-card p-6 space-y-4">
+            <div class="border-b border-slate-200 pb-3 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono-code text-xs font-bold text-[#0F2D5C]" x-text="selectedReviewAssignment.submissionId"></span>
+                <span class="status-badge badge-ice" x-text="selectedReviewAssignment.meetingCode"></span>
+                <span class="status-badge" :class="statusBadgeClass(selectedReviewAssignment.status)" x-text="selectedReviewAssignment.status"></span>
+              </div>
+              <h2 class="text-lg font-bold text-[#0F294A]" x-text="selectedReviewAssignment.proposal.title"></h2>
+              <div class="text-xs text-slate-600">
+                <strong>Requested Format:</strong> <span x-text="selectedReviewAssignment.proposal.requestedFormat || 'Standard'"></span>
+                <span x-show="selectedReviewAssignment.proposal.track"> &bull; <strong>Track:</strong> <span x-text="selectedReviewAssignment.proposal.track"></span></span>
+              </div>
+            </div>
+
+            <div class="space-y-4">
+              <template x-for="fld in ((selectedReviewAssignment.submissionFormSchema && selectedReviewAssignment.submissionFormSchema.fields) || [])" :key="fld.id">
+                <div class="space-y-1">
+                  <div class="text-xs font-bold uppercase tracking-wider text-blue-900" x-text="fld.label"></div>
+                  <div class="bg-slate-50 border border-slate-200 rounded-lg p-3.5 text-sm text-slate-800 leading-relaxed whitespace-pre-line"
+                       x-text="Array.isArray(selectedReviewAssignment.proposal.blindAnswers[fld.id]) ? selectedReviewAssignment.proposal.blindAnswers[fld.id].join(', ') : (selectedReviewAssignment.proposal.blindAnswers[fld.id] || '—')"></div>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- RIGHT PANE (5 cols): CUSTOMISABLE EVALUATION RUBRIC -->
+          <div class="lg:col-span-5 acad-panel-ice p-6 space-y-5 lg:sticky lg:top-20">
+            <div class="flex items-center justify-between border-b border-blue-200 pb-3">
+              <div>
+                <h3 class="text-base font-bold text-[#0F294A]">Evaluation Rubric</h3>
+                <div class="text-xs text-slate-600">Review Due: <strong class="font-mono-code" x-text="selectedReviewAssignment.reviewDueDisplay"></strong></div>
+              </div>
+              <div x-show="liveCalculatedRubricScore !== null" class="bg-white border border-blue-200 rounded-lg px-3 py-1.5 text-right">
+                <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Weighted Avg</div>
+                <div class="text-sm font-mono-code font-bold text-blue-800"><span x-text="liveCalculatedRubricScore"></span> / 5.00</div>
+              </div>
+            </div>
+
+            <!-- Step 1: Invitation Acceptance Prompt -->
+            <div x-show="selectedReviewAssignment.status === 'INVITED'" class="bg-white border border-blue-200 rounded-lg p-4 space-y-3">
+              <div class="text-xs text-slate-700 leading-relaxed">
+                Please confirm whether you are available to complete this anonymous review (Response requested by <strong class="font-mono-code" x-text="selectedReviewAssignment.acceptDueDisplay"></strong>).
+              </div>
+              <div class="flex gap-2">
+                <button @click="respondToReviewInvite('ACCEPT')" :disabled="busy" class="btn-blue text-xs flex-1">Accept Invitation</button>
+                <button @click="respondToReviewInvite('DECLINE')" :disabled="busy" class="btn-secondary text-xs text-red-700">Decline</button>
+              </div>
+            </div>
+
+            <div x-show="selectedReviewAssignment.status === 'DECLINED'" class="bg-white p-4 rounded-lg text-xs text-slate-600">
+              You have declined this review invitation. Thank you for letting the committee know.
+            </div>
+
+            <!-- Step 2: Custom Rubric Form -->
+            <div x-show="selectedReviewAssignment.status === 'ACCEPTED' || selectedReviewAssignment.status === 'SUBMITTED'" class="space-y-4">
+              <template x-for="crit in ((selectedReviewAssignment.reviewFormSchema && selectedReviewAssignment.reviewFormSchema.criteria) || [])" :key="crit.id">
+                <div class="bg-white p-3.5 rounded-lg border border-blue-100 space-y-1.5">
+                  <label class="block text-xs font-bold text-[#0F294A]">
+                    <span x-text="crit.label"></span>
+                    <span x-show="crit.required" class="text-red-600">*</span>
+                  </label>
+                  <p x-show="crit.helpText" class="text-[11px] text-slate-500" x-text="crit.helpText"></p>
+
+                  <template x-if="crit.type === 'score_5'">
+                    <select x-model="reviewDraft.answers[crit.id]" :disabled="selectedReviewAssignment.status === 'SUBMITTED'" class="acad-input text-xs">
+                      <option value="">-- Select Score (1–5) --</option>
+                      <option value="5">5 — Excellent / Outstanding</option>
+                      <option value="4">4 — Good / Strong</option>
+                      <option value="3">3 — Satisfactory / Sound</option>
+                      <option value="2">2 — Developing / Needs Work</option>
+                      <option value="1">1 — Poor / Unsuitable</option>
+                    </select>
+                  </template>
+
+                  <template x-if="crit.type === 'score_10'">
+                    <input type="number" min="1" max="10" x-model="reviewDraft.answers[crit.id]" :disabled="selectedReviewAssignment.status === 'SUBMITTED'" placeholder="Score (1–10)" class="acad-input text-xs" />
+                  </template>
+
+                  <template x-if="crit.type === 'select'">
+                    <select x-model="reviewDraft.answers[crit.id]" :disabled="selectedReviewAssignment.status === 'SUBMITTED'" class="acad-input text-xs">
+                      <option value="">-- Select Option --</option>
+                      <template x-for="(opt, oIdx) in (crit.options || [])" :key="oIdx">
+                        <option :value="opt" x-text="opt"></option>
+                      </template>
+                    </select>
+                  </template>
+
+                  <template x-if="crit.type === 'textarea'">
+                    <textarea x-model="reviewDraft.answers[crit.id]" :disabled="selectedReviewAssignment.status === 'SUBMITTED'" rows="3" class="acad-input text-xs"></textarea>
+                  </template>
+                </div>
+              </template>
+
+              <div class="bg-white p-3.5 rounded-lg border border-blue-100 space-y-3">
+                <div>
+                  <label class="block text-xs font-bold text-[#0F294A] mb-1">Overall Recommendation *</label>
+                  <select x-model="reviewDraft.recommendation" :disabled="selectedReviewAssignment.status === 'SUBMITTED'" class="acad-input text-xs">
+                    <option value="">-- Select Recommendation --</option>
+                    <template x-for="(ro, rIdx) in ((selectedReviewAssignment.reviewFormSchema && selectedReviewAssignment.reviewFormSchema.recommendationOptions) || [])" :key="rIdx">
+                      <option :value="ro.value" x-text="ro.label"></option>
+                    </template>
+                  </select>
+                </div>
+
+                <div>
+                  <div class="flex justify-between items-center mb-1">
+                    <label class="text-xs font-bold text-[#0F294A]">Constructive Comments to the Author *</label>
+                    <span class="text-[11px] font-mono-code text-slate-400" x-text="countWords(reviewDraft.commentsToAuthor) + ' words'"></span>
+                  </div>
+                  <textarea x-model="reviewDraft.commentsToAuthor" :disabled="selectedReviewAssignment.status === 'SUBMITTED'" rows="5" class="acad-input text-xs" placeholder="Provide supportive, actionable scholarly feedback (shared anonymously with the presenter)..."></textarea>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Confidential Comments to Convenor / Chair (Optional)</label>
+                  <textarea x-model="reviewDraft.confidentialComments" :disabled="selectedReviewAssignment.status === 'SUBMITTED'" rows="2" class="acad-input text-xs" placeholder="Never shown to the presenter..."></textarea>
+                </div>
+              </div>
+
+              <button x-show="selectedReviewAssignment.status !== 'SUBMITTED'"
+                      @click="submitPeerReview()" :disabled="busy"
+                      class="btn-blue w-full py-2.5 text-xs">
+                Submit Final Peer Review
+              </button>
+
+              <div x-show="selectedReviewAssignment.status === 'SUBMITTED'" class="text-center text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg py-2.5">
+                ✓ Review Submitted (<span class="font-mono-code" x-text="selectedReviewAssignment.completedAtDisplay"></span>)
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- VIEW 7: CONVENOR & PORTAL ADMIN MANAGEMENT HUB                     -->
+    <!-- ================================================================== -->
+    <section x-show="activeView === 'MANAGE_PORTAL' && user && (user.isConvenor || user.isGlobalAdmin)" x-cloak class="space-y-6">
+      <!-- Meeting Context Switcher -->
+      <div class="acad-panel-ice p-5 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="text-xs font-bold uppercase tracking-wider text-[#0F2D5C]">Active Meeting:</label>
+          <select :value="selectedManageMeetingId"
+                  @change="selectManageMeeting($event.target.value)"
+                  class="acad-input w-auto min-w-[260px] text-xs font-semibold">
+            <template x-for="mm in manageableMeetings" :key="mm.meetingId">
+              <option :value="mm.meetingId" x-text="mm.meetingCode + ' — ' + mm.title"></option>
+            </template>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button x-show="currentManageMeeting"
+                  @click="openMeetingMicrosite(currentManageMeeting.meetingId, 'CFP')"
+                  class="btn-secondary text-xs py-1.5 px-3">
+            Preview Public Microsite &nearr;
+          </button>
+          <button x-show="user.isGlobalAdmin"
+                  @click="startCreateNewMeeting()"
+                  class="btn-blue text-xs py-1.5 px-3.5">
+            + Create New Meeting
+          </button>
+        </div>
+      </div>
+
+      <!-- Management Sub-Tabs -->
+      <div class="flex overflow-x-auto border-b border-slate-200 bg-white rounded-t-lg px-4">
+        <button @click="manageSubTab = 'SUBMISSIONS'"
+                class="subnav-tab" :class="manageSubTab === 'SUBMISSIONS' ? 'subnav-tab-active' : ''">
+          Proposals, Reviews &amp; Decisions (<span x-text="managedSubmissionsForMeeting.length"></span>)
+        </button>
+        <button @click="manageSubTab = 'MEETING_SETTINGS'"
+                class="subnav-tab" :class="manageSubTab === 'MEETING_SETTINGS' ? 'subnav-tab-active' : ''">
+          Meeting Setup &amp; Custom Forms
+        </button>
+        <button @click="manageSubTab = 'PROGRAMME_BUILDER'"
+                class="subnav-tab" :class="manageSubTab === 'PROGRAMME_BUILDER' ? 'subnav-tab-active' : ''">
+          Speakers &amp; Programme Scheduler
+        </button>
+        <button x-show="user.isGlobalAdmin"
+                @click="manageSubTab = 'SYSTEM_ADMIN'"
+                class="subnav-tab" :class="manageSubTab === 'SYSTEM_ADMIN' ? 'subnav-tab-active' : ''">
+          System Settings, Users &amp; Email Templates
+        </button>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- MANAGE TAB A: PROPOSALS, DOUBLE-BLIND REVIEWS & DECISIONS        -->
+      <!-- ================================================================ -->
+      <div x-show="manageSubTab === 'SUBMISSIONS'" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <select x-model="subFilterStatus" class="acad-input w-auto text-xs">
+              <option value="ALL">All Statuses</option>
+              <option value="SUBMITTED">Submitted (Unassigned)</option>
+              <option value="UNDER_REVIEW">Under Peer Review</option>
+              <option value="AWAITING_CHAIR_DECISION">Convenor Rec. Ready</option>
+              <option value="REVISE_ABSTRACT">Revision Invited</option>
+              <option value="REVISED_SUBMITTED">Revised Abstract Submitted</option>
+              <option value="ACCEPTED">Accepted</option>
+              <option value="DECLINED">Declined</option>
+            </select>
+          </div>
+
+          <button @click="exportConfirmedPresentersCsv()" class="btn-ice text-xs">
+            Export Accepted Presenters &amp; Check-In CSV
+          </button>
+        </div>
+
+        <div x-show="managedSubmissionsForMeeting.length === 0" class="acad-card p-8 text-center text-sm text-slate-500">
+          No proposals match the selected filter for this meeting yet.
+        </div>
+
+        <div class="space-y-3">
+          <template x-for="sub in managedSubmissionsForMeeting" :key="sub.submissionId">
+            <div class="acad-card overflow-hidden">
+              <!-- Summary Row -->
+              <div class="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70"
+                   @click="toggleManagedSubmission(sub)">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-mono-code text-xs font-bold text-[#0F2D5C]" x-text="sub.submissionId"></span>
+                    <span class="status-badge" :class="statusBadgeClass(sub.status)" x-text="statusLabel(sub.status)"></span>
+                    <span x-show="sub.status === 'ACCEPTED'" class="status-badge" :class="statusBadgeClass(sub.rsvpStatus)" x-text="'RSVP: ' + sub.rsvpStatus"></span>
+                    <span x-show="sub.tereconetFunded === 'YES'" class="status-badge badge-funded">TERECONET Funded</span>
+                    <span x-show="sub.hasCOILock" class="status-badge badge-danger">COI Locked (Author)</span>
+                  </div>
+                  <div class="text-sm font-bold text-[#0F294A]" x-text="sub.title"></div>
+                  <div class="text-xs text-slate-500" x-show="!sub.hasCOILock">
+                    Submitter: <span x-text="sub.submitterEmail"></span>
+                    &bull; Format: <span x-text="sub.allocatedFormat || sub.requestedFormat"></span>
+                    &bull; Reviews: <strong x-text="(sub.reviews || []).filter(r => r.status === 'SUBMITTED').length + '/' + (sub.reviews || []).length"></strong>
+                  </div>
+                </div>
+                <button class="btn-secondary text-xs py-1 px-3" x-text="expandedManagedSubId === sub.submissionId ? 'Close' : 'Manage'"></button>
+              </div>
+
+              <!-- Expanded Detail Drawer -->
+              <div x-show="expandedManagedSubId === sub.submissionId" x-cloak class="border-t border-slate-200 bg-slate-50/60 p-5 space-y-5">
+                <template x-if="sub.hasCOILock">
+                  <div class="bg-red-50 border border-red-200 text-red-900 rounded-lg p-4 text-xs">
+                    <strong>Conflict of Interest Safeguard:</strong> Because you are listed as an author/co-presenter on this submission, peer-reviewer identities, scores, and decision controls are handled independently by the Portal Administrator.
+                  </div>
+                </template>
+
+                <template x-if="!sub.hasCOILock">
+                  <div class="space-y-5">
+                    <!-- Author & Proposal Content -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      <div class="bg-white p-4 rounded-lg border border-slate-200 space-y-2 text-xs">
+                        <div class="font-bold text-[#0F294A] flex justify-between">
+                          <span>Authors, Bio &amp; Funding Metadata</span>
+                          <button @click="openCustomReminder(sub.meetingId, sub.submitterEmail, '[' + (currentManageMeeting ? currentManageMeeting.meetingCode : 'TAMP') + '] Regarding Proposal ' + sub.submissionId)" class="text-blue-700 hover:underline">Email Author</button>
+                        </div>
+                        <ul class="list-disc pl-4 space-y-0.5 text-slate-700">
+                          <template x-for="(au, aIdx) in (sub.authors || [])" :key="aIdx">
+                            <li>
+                              <strong x-text="au.name"></strong> (<span x-text="au.affiliation"></span>)
+                              <span x-show="au.email" class="text-slate-400" x-text="'<' + au.email + '>'"></span>
+                              <span x-show="au.isPresenting" class="text-blue-700 font-semibold">[Presenter]</span>
+                            </li>
+                          </template>
+                        </ul>
+                        <div class="pt-1 text-slate-600"><strong>Bio:</strong> <span x-text="sub.presenterBios"></span></div>
+                        <div class="pt-1">
+                          <strong>TERECONET Funded:</strong> <span x-text="sub.tereconetFunded"></span>
+                          <span x-show="sub.tereconetGrantRef" x-text="' (' + sub.tereconetGrantRef + ')'"></span>
+                        </div>
+                        <div x-show="sub.status === 'ACCEPTED'" class="pt-1 text-emerald-800">
+                          <strong>Presenter RSVP:</strong> <span x-text="sub.rsvpStatus"></span>
+                          <span x-show="sub.presentingAuthorConfirmed" x-text="' | Speaker: ' + sub.presentingAuthorConfirmed"></span>
+                          <span x-text="' | External Reg Confirmed: ' + (sub.externalRegConfirmed ? 'YES' : 'NO')"></span>
+                        </div>
+                      </div>
+
+                      <div class="bg-white p-4 rounded-lg border border-slate-200 space-y-2 text-xs max-h-72 overflow-y-auto">
+                        <div class="font-bold text-[#0F294A]">Blinded Proposal Answers</div>
+                        <template x-for="(val, key) in (sub.blindAnswers || {})" :key="key">
+                          <div class="border-b border-slate-100 pb-2">
+                            <div class="font-mono-code text-[11px] text-blue-800 font-semibold" x-text="key"></div>
+                            <div class="whitespace-pre-line text-slate-700 mt-0.5" x-text="Array.isArray(val) ? val.join(', ') : val"></div>
+                          </div>
+                        </template>
+                        <div x-show="sub.revisionNote" class="bg-blue-50 p-2 rounded text-blue-900">
+                          <strong>Author Revision Note:</strong> <span x-text="sub.revisionNote"></span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Reviewer Assignments & Invite Box -->
+                    <div class="bg-white p-4 rounded-lg border border-slate-200 space-y-4">
+                      <div class="text-xs font-bold text-[#0F294A]">Double-Blind Peer Reviewers</div>
+
+                      <div x-show="(sub.reviews || []).length > 0" class="space-y-2.5">
+                        <template x-for="rv in sub.reviews" :key="rv.reviewId">
+                          <div class="border border-slate-200 rounded p-3 text-xs space-y-1.5 bg-slate-50/50">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <strong>Slot #<span x-text="rv.reviewerSlot"></span>:</strong>
+                                <span x-text="rv.reviewerName"></span> (<span class="text-slate-500" x-text="rv.reviewerEmail"></span>)
+                              </div>
+                              <div class="flex items-center gap-2">
+                                <span class="status-badge" :class="statusBadgeClass(rv.status)" x-text="rv.status"></span>
+                                <span x-show="rv.numericScoreAvg !== null" class="font-mono-code font-bold text-blue-800" x-text="'Avg: ' + rv.numericScoreAvg + '/5'"></span>
+                                <button @click="openCustomReminder(sub.meetingId, rv.reviewerEmail, '[Review Reminder] ' + sub.submissionId)" class="text-blue-700 hover:underline">Remind</button>
+                              </div>
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                              Accept Due: <span class="font-mono-code" x-text="rv.acceptDueDisplay"></span> &bull; Review Due: <span class="font-mono-code" x-text="rv.reviewDueDisplay"></span>
+                              <span x-show="rv.recommendation"> &bull; <strong>Rec:</strong> <span x-text="rv.recommendation"></span></span>
+                            </div>
+                            <div x-show="rv.commentsToAuthor" class="bg-white p-2.5 rounded border border-slate-200 text-slate-700 whitespace-pre-line">
+                              <strong>To Author:</strong> <span x-text="rv.commentsToAuthor"></span>
+                            </div>
+                            <div x-show="rv.confidentialComments" class="bg-amber-50 p-2 rounded border border-amber-200 text-amber-900 whitespace-pre-line">
+                              <strong>Confidential to Committee:</strong> <span x-text="rv.confidentialComments"></span>
+                            </div>
+                          </div>
+                        </template>
+                      </div>
+
+                      <!-- Invite New Reviewer -->
+                      <div class="grid grid-cols-1 sm:grid-cols-6 gap-2.5 pt-2 border-t border-slate-100 items-end">
+                        <div>
+                          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Slot #</label>
+                          <input type="number" min="1" max="5" x-model="inviteForm.reviewerSlot" class="acad-input text-xs" />
+                        </div>
+                        <div class="sm:col-span-2">
+                          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Reviewer Email *</label>
+                          <input type="email" x-model="inviteForm.reviewerEmail" placeholder="reviewer@university.edu" class="acad-input text-xs" />
+                        </div>
+                        <div>
+                          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Reviewer Name</label>
+                          <input type="text" x-model="inviteForm.reviewerName" placeholder="Dr..." class="acad-input text-xs" />
+                        </div>
+                        <div>
+                          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Review Due (dd/mm/yyyy)</label>
+                          <input type="text" x-model="inviteForm.reviewDueDate" placeholder="dd/mm/yyyy" class="acad-input text-xs font-mono-code" />
+                        </div>
+                        <div>
+                          <button @click="sendReviewerInvitation(sub)" :disabled="busy" class="btn-navy text-xs w-full py-2">Invite Reviewer</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Two-Tier Decision Grid: Convenor Recommendation + Portal Admin Final Decision -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      <!-- Tier 1: Convenor Recommendation -->
+                      <div class="acad-panel-ice p-4 space-y-3 text-xs">
+                        <div class="font-bold text-[#0F2D5C]">Step 1: Convenor Recommendation (Propose to Chair)</div>
+                        <div x-show="sub.convenorRec" class="bg-white p-2.5 rounded border border-blue-200 text-slate-700">
+                          <strong>Current Rec:</strong> <span x-text="sub.convenorRec && sub.convenorRec.recommendation"></span>
+                          (<span x-text="sub.convenorRec && sub.convenorRec.convenorName"></span> on <span class="font-mono-code" x-text="sub.convenorRec && sub.convenorRec.submittedAtDisplay"></span>)
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label class="block text-[11px] font-semibold mb-1">Recommended Outcome</label>
+                            <select x-model="convenorRecForm.recommendation" class="acad-input text-xs">
+                              <option value="RECOMMEND_ACCEPT">Recommend Accept (Requested Format)</option>
+                              <option value="RECOMMEND_ALTERNATIVE_FORMAT">Recommend Alternative Format</option>
+                              <option value="RECOMMEND_REVISE">Recommend Minor Abstract Revision</option>
+                              <option value="RECOMMEND_DECLINE">Recommend Decline</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label class="block text-[11px] font-semibold mb-1">Suggested Format</label>
+                            <input type="text" x-model="convenorRecForm.suggestedFormat" class="acad-input text-xs" />
+                          </div>
+                        </div>
+                        <textarea x-model="convenorRecForm.synthesisNote" rows="2" placeholder="Synthesis note for Portal Admin..." class="acad-input text-xs"></textarea>
+                        <button @click="saveConvenorRec(sub)" :disabled="busy" class="btn-secondary text-xs">Submit Convenor Recommendation</button>
+                      </div>
+
+                      <!-- Tier 2: Portal Admin Final Decision (Emails Presenter + Option A Reg Link) -->
+                      <div class="bg-white p-4 rounded-lg border-2 border-[#0F2D5C]/20 space-y-3 text-xs">
+                        <div class="font-bold text-[#0F294A]">Step 2: Final Portal Chair Decision &amp; Official Email</div>
+                        <template x-if="!user.isGlobalAdmin">
+                          <div class="text-slate-500 italic">Final decision dispatch is reserved for the Portal Administrator.</div>
+                        </template>
+                        <template x-if="user.isGlobalAdmin">
+                          <div class="space-y-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div>
+                                <label class="block text-[11px] font-semibold mb-1">Final Decision</label>
+                                <select x-model="chairDecisionForm.decision" class="acad-input text-xs">
+                                  <option value="ACCEPTED">ACCEPT (Sends Reg. Link &amp; RSVP)</option>
+                                  <option value="REVISE_ABSTRACT">INVITE ABSTRACT REVISION</option>
+                                  <option value="DECLINED">DECLINE</option>
+                                </select>
+                              </div>
+                              <div x-show="chairDecisionForm.decision === 'ACCEPTED'">
+                                <label class="block text-[11px] font-semibold mb-1">Allocated Presentation Format</label>
+                                <input type="text" x-model="chairDecisionForm.allocatedFormat" class="acad-input text-xs" />
+                              </div>
+                            </div>
+                            <textarea x-model="chairDecisionForm.chairDecisionNote" rows="2" placeholder="Chair note included in the decision email to the author..." class="acad-input text-xs"></textarea>
+                            <button @click="submitFinalChairDecision(sub)" :disabled="busy" class="btn-blue text-xs w-full py-2">
+                              Record Final Decision &amp; Send Email
+                            </button>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- MANAGE TAB B: MEETING SETTINGS & CUSTOMISABLE FORM BUILDERS      -->
+      <!-- ================================================================ -->
+      <div x-show="manageSubTab === 'MEETING_SETTINGS'" class="space-y-6">
+        <div class="acad-card p-6 space-y-5">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+            <h2 class="text-base font-bold text-[#0F294A]" x-text="meetingEditor.meetingId ? ('Edit Meeting: ' + meetingEditor.meetingCode) : 'Create New Academic Meeting'"></h2>
+            <span class="text-xs text-slate-500">Enter all dates as <strong class="font-mono-code">dd/mm/yyyy</strong></span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+            <div>
+              <label class="block font-semibold mb-1">Meeting Code *</label>
+              <input type="text" x-model="meetingEditor.meetingCode" placeholder="e.g., SYM-2027" class="acad-input font-mono-code uppercase" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Meeting Type</label>
+              <select x-model="meetingEditor.meetingType" class="acad-input">
+                <template x-for="mt in config.MEETING_TYPES" :key="mt">
+                  <option :value="mt" x-text="mt"></option>
+                </template>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Delivery Mode</label>
+              <select x-model="meetingEditor.mode" class="acad-input">
+                <template x-for="md in config.MEETING_MODES" :key="md">
+                  <option :value="md" x-text="md"></option>
+                </template>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Portal Status</label>
+              <select x-model="meetingEditor.status" class="acad-input">
+                <template x-for="st in config.MEETING_STATUSES" :key="st.value">
+                  <option :value="st.value" x-text="st.label"></option>
+                </template>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div>
+              <label class="block font-semibold mb-1">Meeting Title *</label>
+              <input type="text" x-model="meetingEditor.title" class="acad-input" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Subtitle / Theme Tagline</label>
+              <input type="text" x-model="meetingEditor.subtitle" class="acad-input" />
+            </div>
+          </div>
+
+          <!-- Dates Grid (Strictly dd/mm/yyyy) -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs bg-slate-50 p-4 rounded-lg border border-slate-200">
+            <div>
+              <label class="block font-semibold mb-1">CFP Opens</label>
+              <input type="text" x-model="meetingEditor.cfpOpenDate" placeholder="dd/mm/yyyy" class="acad-input font-mono-code text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-blue-800">CFP Deadline</label>
+              <input type="text" x-model="meetingEditor.cfpCloseDate" placeholder="dd/mm/yyyy" class="acad-input font-mono-code text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Notification</label>
+              <input type="text" x-model="meetingEditor.notificationDate" placeholder="dd/mm/yyyy" class="acad-input font-mono-code text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">RSVP Due</label>
+              <input type="text" x-model="meetingEditor.rsvpDeadline" placeholder="dd/mm/yyyy" class="acad-input font-mono-code text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Reg. Deadline</label>
+              <input type="text" x-model="meetingEditor.registrationDeadline" placeholder="dd/mm/yyyy" class="acad-input font-mono-code text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-[#0F2D5C]">Start Date</label>
+              <input type="text" x-model="meetingEditor.startDate" placeholder="dd/mm/yyyy" class="acad-input font-mono-code text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-[#0F2D5C]">End Date</label>
+              <input type="text" x-model="meetingEditor.endDate" placeholder="dd/mm/yyyy" class="acad-input font-mono-code text-xs" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+            <div>
+              <label class="block font-semibold mb-1">Venue / Platform Summary</label>
+              <input type="text" x-model="meetingEditor.venueSummary" class="acad-input" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">External Participant Reg. URL (Option A)</label>
+              <input type="url" x-model="meetingEditor.attendeeRegistrationUrl" placeholder="https://..." class="acad-input" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Email Sender Display Name</label>
+              <input type="text" x-model="meetingEditor.senderName" class="acad-input" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Reply-To / Contact Email</label>
+              <input type="email" x-model="meetingEditor.contactEmail" class="acad-input" />
+            </div>
+          </div>
+
+          <!-- Microsite Content Textareas -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div>
+              <label class="block font-semibold mb-1">Overview &amp; Call Summary</label>
+              <textarea x-model="meetingEditor.summaryText" rows="4" class="acad-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Sub-Themes (One per line)</label>
+              <textarea x-model="meetingEditor.themesText" rows="4" class="acad-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Submission Guidelines (One per line)</label>
+              <textarea x-model="meetingEditor.guidelinesText" rows="4" class="acad-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Organising Committee (One per line)</label>
+              <textarea x-model="meetingEditor.organisingCommitteeText" rows="4" class="acad-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Scientific / Review Committee (One per line)</label>
+              <textarea x-model="meetingEditor.scientificCommitteeText" rows="3" class="acad-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Venue / Online Access Notes</label>
+              <textarea x-model="meetingEditor.venueAccessNotesText" rows="3" class="acad-input text-xs"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- CUSTOMISABLE SUBMISSION FORM BUILDER -->
+        <div class="acad-card p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-[#0F294A]">Customisable Submission Form Builder</h3>
+              <p class="text-xs text-slate-500">Presenter Name/Affiliation/Bio and the TERECONET Funding check are included automatically in Part A. Configure Part B blind questions below.</p>
+            </div>
+            <button type="button" @click="addCustomSubmissionField()" class="btn-ice text-xs">+ Add Proposal Question</button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div>
+              <label class="block font-semibold mb-1">Allowed Presentation Formats (One per line)</label>
+              <textarea x-model="meetingEditor.formatsText" rows="3" class="acad-input text-xs"></textarea>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Thematic Tracks / Sub-Themes Dropdown (One per line)</label>
+              <textarea x-model="meetingEditor.tracksText" rows="3" class="acad-input text-xs"></textarea>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <template x-for="(fld, fIdx) in meetingEditor.customFields" :key="fld.id">
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-3 text-xs">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                  <div class="md:col-span-5">
+                    <label class="block font-semibold mb-1">Question Label *</label>
+                    <input type="text" x-model="fld.label" class="acad-input text-xs" />
+                  </div>
+                  <div class="md:col-span-2">
+                    <label class="block font-semibold mb-1">Field Type</label>
+                    <select x-model="fld.type" class="acad-input text-xs">
+                      <option value="textarea">Paragraph (Textarea)</option>
+                      <option value="text">Short Text</option>
+                      <option value="select">Dropdown (Select)</option>
+                      <option value="radio">Single Choice (Radio)</option>
+                      <option value="checkbox">Multi-Choice (Checkboxes)</option>
+                    </select>
+                  </div>
+                  <div class="md:col-span-2" x-show="fld.type === 'textarea' || fld.type === 'text'">
+                    <label class="block font-semibold mb-1">Min Words</label>
+                    <input type="number" min="0" x-model="fld.minWords" class="acad-input text-xs" />
+                  </div>
+                  <div class="md:col-span-2" x-show="fld.type === 'textarea' || fld.type === 'text'">
+                    <label class="block font-semibold mb-1">Max Words</label>
+                    <input type="number" min="0" x-model="fld.maxWords" class="acad-input text-xs" />
+                  </div>
+                  <div class="md:col-span-1 flex items-center justify-between gap-2 pb-1">
+                    <label class="inline-flex items-center gap-1 cursor-pointer">
+                      <input type="checkbox" x-model="fld.required" />
+                      <span>Req</span>
+                    </label>
+                    <button type="button" @click="removeCustomSubmissionField(fIdx)" class="text-red-600 font-bold">✕</button>
+                  </div>
+                </div>
+                <input type="text" x-model="fld.helpText" placeholder="Optional helper instructions for authors..." class="acad-input text-xs" />
+                <div x-show="['select', 'radio', 'checkbox'].indexOf(fld.type) !== -1">
+                  <label class="block font-semibold mb-1">Options (One option per line)</label>
+                  <textarea x-model="fld.optionsText" rows="2" class="acad-input text-xs"></textarea>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- CUSTOMISABLE REVIEW FORM BUILDER -->
+        <div class="acad-card p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-[#0F294A]">Customisable Double-Blind Review Rubric Builder</h3>
+              <p class="text-xs text-slate-500">Combine weighted numeric scales (1–5 or 1–10) with qualitative dropdowns or open text criteria.</p>
+            </div>
+            <button type="button" @click="addCustomReviewCriterion()" class="btn-ice text-xs">+ Add Rubric Criterion</button>
+          </div>
+
+          <div class="space-y-3">
+            <template x-for="(crit, cIdx) in meetingEditor.reviewCriteria" :key="crit.id">
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2.5 text-xs">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                  <div class="md:col-span-6">
+                    <label class="block font-semibold mb-1">Criterion Title *</label>
+                    <input type="text" x-model="crit.label" class="acad-input text-xs" />
+                  </div>
+                  <div class="md:col-span-3">
+                    <label class="block font-semibold mb-1">Evaluation Input Type</label>
+                    <select x-model="crit.type" class="acad-input text-xs">
+                      <option value="score_5">Numeric Scale (1–5)</option>
+                      <option value="score_10">Numeric Scale (1–10)</option>
+                      <option value="select">Qualitative Dropdown</option>
+                      <option value="textarea">Written Assessment Box</option>
+                    </select>
+                  </div>
+                  <div class="md:col-span-2" x-show="crit.type === 'score_5' || crit.type === 'score_10'">
+                    <label class="block font-semibold mb-1">Weight</label>
+                    <input type="number" min="0.5" step="0.5" x-model="crit.weight" class="acad-input text-xs" />
+                  </div>
+                  <div class="md:col-span-1 flex items-center justify-between pb-1">
+                    <label class="inline-flex items-center gap-1 cursor-pointer">
+                      <input type="checkbox" x-model="crit.required" />
+                      <span>Req</span>
+                    </label>
+                    <button type="button" @click="removeCustomReviewCriterion(cIdx)" class="text-red-600 font-bold">✕</button>
+                  </div>
+                </div>
+                <input type="text" x-model="crit.helpText" placeholder="Guidance note for reviewers..." class="acad-input text-xs" />
+                <div x-show="crit.type === 'select'">
+                  <label class="block font-semibold mb-1">Dropdown Options (One per line)</label>
+                  <textarea x-model="crit.optionsText" rows="2" class="acad-input text-xs"></textarea>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div class="pt-3 border-t border-slate-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-bold text-[#0F294A]">Overall Reviewer Recommendation Options</label>
+              <button type="button" @click="addRecommendationOption()" class="text-xs text-blue-700 font-semibold hover:underline">+ Add Option</button>
+            </div>
+            <template x-for="(ro, rIdx) in meetingEditor.recommendationOptions" :key="rIdx">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <div class="sm:col-span-4">
+                  <input type="text" x-model="ro.value" placeholder="CODE_VALUE" class="acad-input text-xs font-mono-code uppercase" />
+                </div>
+                <div class="sm:col-span-7">
+                  <input type="text" x-model="ro.label" placeholder="Display label shown to reviewers" class="acad-input text-xs" />
+                </div>
+                <div class="sm:col-span-1 text-right">
+                  <button type="button" @click="removeRecommendationOption(rIdx)" class="text-red-600 text-xs">✕</button>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div class="pt-4 border-t border-slate-200 flex justify-end">
+            <button type="button" @click="saveMeetingConfiguration()" :disabled="busy" class="btn-blue px-6">
+              Save All Meeting &amp; Form Settings
+            </button>
+          </div>
+        </div>
+
+        <!-- MEETING CONVENORS APPOINTMENT (ADMIN ONLY) -->
+        <div x-show="user.isGlobalAdmin && selectedManageMeetingId" class="acad-card p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-[#0F294A]">Meeting Convenors / Co-Chairs</h3>
+              <p class="text-xs text-slate-500">Convenors can assign reviewers, propose decision recommendations, and organise sessions for this meeting.</p>
+            </div>
+            <button type="button" @click="addConvenorRow()" class="btn-secondary text-xs">+ Add Convenor</button>
+          </div>
+          <div class="space-y-2">
+            <template x-for="(cv, cIdx) in convenorRowsEditor" :key="cIdx">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <div class="sm:col-span-5">
+                  <input type="text" x-model="cv.fullName" placeholder="Convenor Full Name" class="acad-input text-xs" />
+                </div>
+                <div class="sm:col-span-6">
+                  <input type="email" x-model="cv.email" placeholder="Convenor Email *" class="acad-input text-xs" />
+                </div>
+                <div class="sm:col-span-1 text-right">
+                  <button type="button" @click="removeConvenorRow(cIdx)" class="text-red-600 text-xs">✕</button>
+                </div>
+              </div>
+            </template>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" @click="saveMeetingConvenorsList()" :disabled="busy" class="btn-navy text-xs">Save Meeting Convenors</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- MANAGE TAB C: SPEAKERS & PROGRAMME SESSION SCHEDULER             -->
+      <!-- ================================================================ -->
+      <div x-show="manageSubTab === 'PROGRAMME_BUILDER'" class="space-y-6">
+        <!-- Publish Programme Toggle Banner -->
+        <div x-show="currentManageMeeting" class="acad-panel-ice p-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div class="text-sm font-bold text-[#0F294A]">
+              Public Programme Visibility:
+              <span :class="currentManageMeeting && currentManageMeeting.programmePublished ? 'text-emerald-700' : 'text-amber-700'"
+                    x-text="currentManageMeeting && currentManageMeeting.programmePublished ? 'LIVE ON PUBLIC MICROSITE' : 'DRAFT (TBA SHOWN TO PUBLIC)'"></span>
+            </div>
+            <p class="text-xs text-slate-600">Build sessions and assign accepted talks below, then toggle Publish when ready.</p>
+          </div>
+          <div x-show="user.isGlobalAdmin" class="flex gap-2">
+            <button x-show="currentManageMeeting && !currentManageMeeting.programmePublished"
+                    @click="togglePublishProgramme(true)" :disabled="busy" class="btn-blue text-xs">
+              Publish Programme Live
+            </button>
+            <button x-show="currentManageMeeting && currentManageMeeting.programmePublished"
+                    @click="togglePublishProgramme(false)" :disabled="busy" class="btn-secondary text-xs">
+              Unpublish (Revert to TBA)
+            </button>
+          </div>
+        </div>
+
+        <!-- Keynote & Featured Speakers Manager -->
+        <div class="acad-card p-6 space-y-4">
+          <h3 class="text-base tereconet-section-title">1. Keynote &amp; Featured Speakers</h3>
+          <div class="space-y-2">
+            <template x-for="sp in managedSpeakersForMeeting" :key="sp.speakerId">
+              <div class="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+                <div>
+                  <strong class="text-[#0F294A]" x-text="sp.name"></strong>
+                  (<span x-text="sp.roleLabel"></span> &mdash; <span x-text="sp.affiliation"></span>)
+                  <div x-show="sp.talkTitle" class="text-blue-800 font-medium" x-text="sp.talkTitle"></div>
+                </div>
+                <div class="flex gap-2">
+                  <button @click="editSpeakerItem(sp)" class="btn-secondary text-xs py-1 px-2.5">Edit</button>
+                  <button @click="deleteSpeakerItem(sp.speakerId)" class="text-red-600 text-xs px-2">Delete</button>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-100 text-xs">
+            <input type="text" x-model="speakerForm.name" placeholder="Speaker Full Name *" class="acad-input text-xs" />
+            <input type="text" x-model="speakerForm.roleLabel" placeholder="Role (e.g., Keynote Speaker)" class="acad-input text-xs" />
+            <input type="text" x-model="speakerForm.affiliation" placeholder="Institution / Affiliation" class="acad-input text-xs" />
+            <input type="text" x-model="speakerForm.talkTitle" placeholder="Plenary / Featured Talk Title" class="acad-input text-xs md:col-span-2" />
+            <input type="text" x-model="speakerForm.sessionTag" placeholder="Session Tag (e.g., 15/05/2027 | 09:00)" class="acad-input text-xs" />
+            <input type="url" x-model="speakerForm.photoUrl" placeholder="Optional Headshot URL (https://...)" class="acad-input text-xs md:col-span-2" />
+            <input type="number" x-model="speakerForm.sortOrder" placeholder="Order" class="acad-input text-xs" />
+            <textarea x-model="speakerForm.bio" rows="2" placeholder="Speaker biography &amp; abstract..." class="acad-input text-xs md:col-span-3"></textarea>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button x-show="speakerForm.speakerId" @click="resetSpeakerForm()" class="btn-secondary text-xs">Cancel Edit</button>
+            <button @click="saveSpeakerItem()" :disabled="busy" class="btn-navy text-xs" x-text="speakerForm.speakerId ? 'Update Speaker' : '+ Add Speaker'"></button>
+          </div>
+        </div>
+
+        <!-- Session Blocks Manager -->
+        <div class="acad-card p-6 space-y-4">
+          <h3 class="text-base tereconet-section-title">2. Programme Session Blocks</h3>
+          <div class="space-y-2">
+            <template x-for="se in managedSessionsForMeeting" :key="se.sessionId">
+              <div class="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+                <div>
+                  <span class="font-mono-code font-bold text-blue-800" x-text="(se.dayDateDisplay !== 'TBA' ? se.dayDateDisplay + ' | ' : '') + se.timeSlot"></span>
+                  &mdash; <strong class="text-[#0F294A]" x-text="se.title"></strong>
+                  <span class="text-slate-500" x-text="se.roomOrLinkNote ? ('(' + se.roomOrLinkNote + ')') : ''"></span>
+                </div>
+                <div class="flex gap-2">
+                  <button @click="editSessionItem(se)" class="btn-secondary text-xs py-1 px-2.5">Edit</button>
+                  <button @click="deleteSessionItem(se.sessionId)" class="text-red-600 text-xs px-2">Delete</button>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 pt-2 border-t border-slate-100 text-xs">
+            <div>
+              <label class="block font-semibold mb-1">Day Date (dd/mm/yyyy)</label>
+              <input type="text" x-model="sessionForm.dayDate" placeholder="dd/mm/yyyy" class="acad-input text-xs font-mono-code" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Time Slot *</label>
+              <input type="text" x-model="sessionForm.timeSlot" placeholder="09:00 - 10:30" class="acad-input text-xs font-mono-code" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Session Type</label>
+              <select x-model="sessionForm.sessionType" class="acad-input text-xs">
+                <template x-for="st in config.SESSION_TYPES" :key="st.value">
+                  <option :value="st.value" x-text="st.label"></option>
+                </template>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Sort Order</label>
+              <input type="number" x-model="sessionForm.sortOrder" class="acad-input text-xs" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="block font-semibold mb-1">Session Title *</label>
+              <input type="text" x-model="sessionForm.title" placeholder="e.g., Parallel Panel A: Classroom Inquiry" class="acad-input text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Room / Online Note</label>
+              <input type="text" x-model="sessionForm.roomOrLinkNote" placeholder="Room A / Main Zoom" class="acad-input text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Chair / Moderator</label>
+              <input type="text" x-model="sessionForm.moderator" class="acad-input text-xs" />
+            </div>
+            <div class="md:col-span-4">
+              <input type="text" x-model="sessionForm.customDescription" placeholder="Optional session description..." class="acad-input text-xs" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button x-show="sessionForm.sessionId" @click="resetSessionForm()" class="btn-secondary text-xs">Cancel Edit</button>
+            <button @click="saveSessionItem()" :disabled="busy" class="btn-navy text-xs" x-text="sessionForm.sessionId ? 'Update Session Block' : '+ Add Session Block'"></button>
+          </div>
+        </div>
+
+        <!-- Assign Accepted Presentations to Sessions -->
+        <div class="acad-card p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div>
+              <h3 class="text-base font-bold text-[#0F294A]">3. Schedule Accepted Presentations into Sessions</h3>
+              <p class="text-xs text-slate-500">Assign each accepted presentation to a Session Block and set its speaking order.</p>
+            </div>
+            <button @click="saveAllSessionAssignments()" :disabled="busy" class="btn-blue text-xs">Save Programme Schedule</button>
+          </div>
+
+          <div x-show="acceptedSubmissionsForMeeting.length === 0" class="text-xs text-slate-500 py-4 text-center">
+            No accepted presentations for this meeting yet.
+          </div>
+
+          <div class="space-y-2">
+            <template x-for="sub in acceptedSubmissionsForMeeting" :key="sub.submissionId">
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                   x-init="if (!sessionAssignmentMap[sub.submissionId]) sessionAssignmentMap[sub.submissionId] = { sessionId: sub.sessionId || '', sessionOrder: sub.sessionOrder || 1 }">
+                <div class="md:col-span-6">
+                  <span class="font-mono-code font-bold text-[#0F2D5C]" x-text="sub.submissionId"></span>
+                  <span class="status-badge ml-1" :class="statusBadgeClass(sub.rsvpStatus)" x-text="'RSVP: ' + sub.rsvpStatus"></span>
+                  <div class="font-semibold text-slate-800 mt-0.5" x-text="sub.title"></div>
+                </div>
+                <div class="md:col-span-4">
+                  <select x-model="sessionAssignmentMap[sub.submissionId].sessionId" class="acad-input text-xs">
+                    <option value="">-- Unassigned --</option>
+                    <template x-for="se in managedSessionsForMeeting" :key="se.sessionId">
+                      <option :value="se.sessionId" x-text="se.timeSlot + ' — ' + se.title"></option>
+                    </template>
+                  </select>
+                </div>
+                <div class="md:col-span-2">
+                  <input type="number" min="1" x-model="sessionAssignmentMap[sub.submissionId].sessionOrder" placeholder="Order #" class="acad-input text-xs" title="Order within session" />
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- MANAGE TAB D: SYSTEM SETTINGS, USERS & EMAIL TEMPLATES (ADMIN)   -->
+      <!-- ================================================================ -->
+      <div x-show="manageSubTab === 'SYSTEM_ADMIN' && user.isGlobalAdmin" class="space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Global Portal Settings -->
+          <div class="acad-card p-6 space-y-4 text-xs">
+            <h3 class="text-base tereconet-section-title">Global Portal &amp; Notification Settings</h3>
+            <div>
+              <label class="block font-semibold mb-1">Portal Base URL</label>
+              <input type="url" x-model="settingsForm.portalBaseUrl" class="acad-input text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Google OAuth Web Client ID (for 1-Click Google Sign-In)</label>
+              <input type="text" x-model="settingsForm.googleClientId" placeholder="xxx.apps.googleusercontent.com" class="acad-input text-xs font-mono-code" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Primary Secretariat Notification Inbox</label>
+              <input type="email" x-model="settingsForm.adminNotifyEmail" class="acad-input text-xs" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Default System Sender Name</label>
+              <input type="text" x-model="settingsForm.systemSenderName" class="acad-input text-xs" />
+            </div>
+            <button @click="saveSystemSettings()" :disabled="busy" class="btn-navy text-xs">Save System Settings</button>
+          </div>
+
+          <!-- Manage User / Admin Credentials -->
+          <div class="acad-card p-6 space-y-4 text-xs">
+            <h3 class="text-base tereconet-section-title">Create / Update User or Admin Credentials</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input type="email" x-model="roleManageForm.email" placeholder="User Email *" class="acad-input text-xs" />
+              <input type="text" x-model="roleManageForm.fullName" placeholder="Full Name" class="acad-input text-xs" />
+              <input type="text" x-model="roleManageForm.affiliation" placeholder="Affiliation" class="acad-input text-xs" />
+              <input type="text" x-model="roleManageForm.tempPassword" placeholder="Set/Reset Password (min 8 chars)" class="acad-input text-xs" />
+            </div>
+            <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-[#0F2D5C]">
+              <input type="checkbox" x-model="roleManageForm.isGlobalAdmin" />
+              <span>Grant Global Portal Administrator Role</span>
+            </label>
+            <div>
+              <button @click="saveUserRoleAdmin()" :disabled="busy" class="btn-blue text-xs">Save User Account</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Email Templates Editor -->
+        <div class="acad-card p-6 space-y-4 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <h3 class="text-base font-bold text-[#0F294A]">Automated Bluescale Email Templates</h3>
+            <select :value="selectedTemplateKey" @change="loadTemplateIntoEditor($event.target.value)" class="acad-input w-auto text-xs font-semibold">
+              <option value="SUBMISSION_RECEIPT">1. Proposal Submission Receipt</option>
+              <option value="REVIEWER_INVITE">2. Peer Reviewer Invitation (Magic Link)</option>
+              <option value="DECISION_ACCEPTED">3. Decision: Accepted (+ Option A Reg. Link &amp; RSVP)</option>
+              <option value="DECISION_REVISE">4. Decision: Minor Abstract Revision</option>
+              <option value="DECISION_DECLINED">5. Decision: Declined</option>
+            </select>
+          </div>
+
+          <div class="acad-panel-ice p-3 text-[11px] text-slate-700">
+            <strong>Available Merge Tags:</strong>
+            <span class="font-mono-code" x-text="config.MERGE_TAGS_HELP.join(', ')"></span>
+          </div>
+
+          <div>
+            <label class="block font-semibold mb-1">Email Subject Line</label>
+            <input type="text" x-model="templateEditor.subjectTemplate" class="acad-input text-xs" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Email Body</label>
+            <textarea x-model="templateEditor.bodyTemplate" rows="9" class="acad-input text-xs font-mono-code"></textarea>
+          </div>
+          <div class="flex justify-end">
+            <button @click="saveTemplateNow()" :disabled="busy" class="btn-navy text-xs">Save Email Template</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 1: HYBRID SIGN-IN & REGISTRATION (GOOGLE + PASSWORD)           -->
+  <!-- ==================================================================== -->
+  <div x-show="showSignInModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="acad-card max-w-md w-full p-6 space-y-5 bg-white" @click.outside="showSignInModal = false">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div class="flex items-center gap-2.5">
+          <img src="./assets/tereconet-logo.png" alt="TERECONET" class="h-8 w-auto" />
+          <div class="text-base font-bold text-[#0F294A]">Academic Meeting Portal</div>
+        </div>
+        <button @click="showSignInModal = false" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+
+      <!-- Google Sign-In Container -->
+      <div x-show="googleClientId" class="space-y-3">
+        <div id="tamp-google-signin-btn" class="flex justify-center"></div>
+        <div class="relative flex py-1 items-center">
+          <div class="flex-grow border-t border-slate-200"></div>
+          <span class="flex-shrink mx-3 text-[11px] uppercase tracking-wider text-slate-400">or use portal credentials</span>
+          <div class="flex-grow border-t border-slate-200"></div>
+        </div>
+      </div>
+
+      <!-- Mode Toggle -->
+      <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-lg text-xs font-semibold">
+        <button @click="authMode = 'LOGIN'"
+                :class="authMode === 'LOGIN' ? 'bg-white text-[#0F294A] shadow-xs py-1.5 rounded-md' : 'text-slate-500 py-1.5'">
+          Sign In
+        </button>
+        <button @click="authMode = 'REGISTER'"
+                :class="authMode === 'REGISTER' ? 'bg-white text-[#0F294A] shadow-xs py-1.5 rounded-md' : 'text-slate-500 py-1.5'">
+          Create Account
+        </button>
+      </div>
+
+      <!-- Password Sign-In Form -->
+      <form x-show="authMode === 'LOGIN'" @submit.prevent="submitPasswordLogin()" class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Email Address</label>
+          <input type="email" required x-model="loginForm.email" class="acad-input text-xs" placeholder="you@institution.edu" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Password</label>
+          <input type="password" required x-model="loginForm.password" class="acad-input text-xs" placeholder="••••••••" />
+        </div>
+        <button type="submit" :disabled="busy" class="btn-navy w-full py-2.5 text-xs">Sign In to Portal</button>
+      </form>
+
+      <!-- Password Account Registration Form (Zero Affiliate Proof Required) -->
+      <form x-show="authMode === 'REGISTER'" @submit.prevent="submitPasswordRegister()" class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Full Name *</label>
+          <input type="text" required x-model="registerForm.fullName" class="acad-input text-xs" placeholder="e.g., Dr Nguyen Van A" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Institution / Organisation *</label>
+          <input type="text" required x-model="registerForm.affiliation" class="acad-input text-xs" placeholder="University / School / Research Group" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Email Address *</label>
+          <input type="email" required x-model="registerForm.email" class="acad-input text-xs" placeholder="you@institution.edu" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Create Password (min. 8 characters) *</label>
+          <input type="password" required minlength="8" x-model="registerForm.password" class="acad-input text-xs" />
+        </div>
+        <button type="submit" :disabled="busy" class="btn-blue w-full py-2.5 text-xs">Create Account &amp; Continue</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 2: PROFILE & PASSWORD UPDATE                                   -->
+  <!-- ==================================================================== -->
+  <div x-show="showProfileModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="acad-card max-w-md w-full p-6 space-y-4 bg-white" @click.outside="showProfileModal = false">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-bold text-[#0F294A]">Account Profile &amp; Security</h3>
+        <button @click="showProfileModal = false" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold mb-1">Full Name *</label>
+          <input type="text" x-model="profileForm.fullName" class="acad-input text-xs" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Institutional Affiliation *</label>
+          <input type="text" x-model="profileForm.affiliation" class="acad-input text-xs" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Set / Change Portal Password (Optional, min. 8 chars)</label>
+          <input type="password" x-model="profileForm.newPassword" placeholder="Leave blank to keep current" class="acad-input text-xs" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button @click="showProfileModal = false" class="btn-secondary text-xs">Cancel</button>
+        <button @click="saveProfile()" :disabled="busy" class="btn-navy text-xs">Save Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 3: ACCEPTED PRESENTER RSVP & EXTERNAL REGISTRATION HANDOFF     -->
+  <!-- ==================================================================== -->
+  <div x-show="showRsvpModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="acad-card max-w-lg w-full p-6 space-y-4 bg-white" @click.outside="showRsvpModal = false">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-bold text-[#0F294A]">Confirm Presenter Slot &amp; Registration</h3>
+        <button @click="showRsvpModal = false" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+
+      <div class="acad-panel-ice p-4 space-y-2 text-xs">
+        <div class="font-bold text-[#0F2D5C]" x-text="rsvpForm.submissionId + ' — ' + rsvpForm.title"></div>
+        <p class="text-slate-700 leading-relaxed">
+          All presenting speakers are required to complete participant registration on the official TERECONET Event System (Deadline: <strong class="font-mono-code" x-text="rsvpForm.registrationDeadlineDisplay"></strong>).
+        </p>
+        <a x-show="rsvpForm.attendeeRegistrationUrl"
+           :href="rsvpForm.attendeeRegistrationUrl" target="_blank" rel="noopener"
+           class="btn-blue text-xs py-1.5 px-3.5 mt-1">
+          Step 1: Open TERECONET Participant Registration Page &nearr;
+        </a>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold mb-1">Participation Decision</label>
+          <select x-model="rsvpForm.rsvpStatus" class="acad-input text-xs">
+            <option value="CONFIRMED">Confirm — We will present this paper</option>
+            <option value="WITHDRAWN">Withdraw — Unable to present</option>
+          </select>
+        </div>
+
+        <div x-show="rsvpForm.rsvpStatus === 'CONFIRMED'" class="space-y-3">
+          <div>
+            <label class="block font-semibold mb-1">Confirmed Presenting Speaker Name(s) *</label>
+            <input type="text" x-model="rsvpForm.presentingAuthorConfirmed" class="acad-input text-xs" />
+          </div>
+
+          <div x-show="rsvpForm.meetingMode === 'Hybrid'">
+            <label class="block font-semibold mb-1">Presentation Mode (Hybrid Meeting)</label>
+            <select x-model="rsvpForm.attendanceMode" class="acad-input text-xs">
+              <option value="In-Person">In-Person Presentation</option>
+              <option value="Online">Online Presentation</option>
+            </select>
+          </div>
+
+          <label x-show="rsvpForm.attendeeRegistrationUrl" class="flex items-start gap-2 p-3 bg-slate-50 border border-slate-200 rounded-lg cursor-pointer">
+            <input type="checkbox" x-model="rsvpForm.externalRegConfirmed" class="mt-0.5" />
+            <span class="text-slate-700 leading-relaxed">
+              I confirm that the presenting speaker(s) have registered (or will complete registration before <span class="font-mono-code font-semibold" x-text="rsvpForm.registrationDeadlineDisplay"></span>) on the TERECONET Participant Registration page.
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button @click="showRsvpModal = false" class="btn-secondary text-xs">Cancel</button>
+        <button @click="submitPresenterRsvp()" :disabled="busy" class="btn-navy text-xs">Submit Presenter Confirmation</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 4: CUSTOM EMAIL / REMINDER DISPATCH                            -->
+  <!-- ==================================================================== -->
+  <div x-show="showReminderModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="acad-card max-w-lg w-full p-6 space-y-4 bg-white" @click.outside="showReminderModal = false">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-bold text-[#0F294A]">Send Official Portal Email</h3>
+        <button @click="showReminderModal = false" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold mb-1">Recipient Email</label>
+          <input type="email" x-model="reminderForm.toEmail" class="acad-input text-xs" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Subject</label>
+          <input type="text" x-model="reminderForm.subject" class="acad-input text-xs" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Message</label>
+          <textarea x-model="reminderForm.message" rows="5" class="acad-input text-xs"></textarea>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button @click="showReminderModal = false" class="btn-secondary text-xs">Cancel</button>
+        <button @click="sendReminderNow()" :disabled="busy" class="btn-blue text-xs">Send Email</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- FOOTER                                                               -->
+  <!-- ==================================================================== -->
+  <footer class="border-t border-slate-200 bg-white mt-12 py-6 no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <div>
+        &copy; <span x-text="new Date().getFullYear()"></span> <strong>TESOL Research Collaboration Network (TERECONET)</strong> &bull; Academic Meeting Portal
+      </div>
+      <div>
+        Secretariat: <a href="mailto:tereconet.management@gmail.com" class="text-[#0F2D5C] font-medium hover:underline">tereconet.management@gmail.com</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

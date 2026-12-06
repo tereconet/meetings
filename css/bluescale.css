@@ -1,0 +1,332 @@
+/* ==========================================================================
+   TAMP v1.0 — TERECONET Academic Meeting Portal
+   Lighter Academic Bluescale Palette:
+   Airy cool-white & slate-50 canvas, crisp white cards, soft sky/ice accents,
+   and TERECONET Deep Scholarly Navy (#0F2D5C / #1E3A8A) typography & actions.
+   ========================================================================== */
+
+:root {
+  --bg-page: #F8FAFC;
+  --bg-card: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --bg-ice: #F0F7FF;
+  --bg-ice-strong: #E0EFFE;
+  --navy-brand: #0F2D5C;
+  --navy-hover: #1E40AF;
+  --navy-heading: #0F294A;
+  --blue-accent: #2563EB;
+  --border-light: #E2E8F0;
+  --border-input: #CBD5E1;
+  --border-blue: #BFDBFE;
+  --text-main: #1E293B;
+  --text-muted: #64748B;
+}
+
+[x-cloak] {
+  display: none !important;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-heading {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tereconet-section-title {
+  color: var(--navy-heading);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border-light);
+}
+
+/* Light Bluescale Cards */
+.acad-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(15, 45, 92, 0.03);
+}
+
+.acad-card-hover {
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.acad-card-hover:hover {
+  border-color: #93C5FD;
+  box-shadow: 0 6px 18px rgba(30, 64, 175, 0.06);
+}
+
+.acad-card-subtle {
+  background-color: #F8FAFC;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+}
+
+.acad-panel-ice {
+  background-color: var(--bg-ice);
+  border: 1px solid var(--border-blue);
+  border-radius: 10px;
+}
+
+/* Inputs */
+.acad-input {
+  width: 100%;
+  background-color: #FFFFFF;
+  border: 1px solid var(--border-input);
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--text-main);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.acad-input:focus {
+  outline: none;
+  border-color: var(--blue-accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.acad-input:disabled,
+.acad-input[readonly] {
+  background-color: #F8FAFC;
+  color: #64748B;
+}
+
+/* Buttons */
+.btn-navy,
+.btn-primary {
+  background-color: var(--navy-brand);
+  color: #FFFFFF;
+  border: 1px solid var(--navy-brand);
+  border-radius: 8px;
+  padding: 0.52rem 1.15rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.btn-navy:hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--navy-hover);
+  border-color: var(--navy-hover);
+}
+
+.btn-blue {
+  background-color: var(--blue-accent);
+  color: #FFFFFF;
+  border: 1px solid var(--blue-accent);
+  border-radius: 8px;
+  padding: 0.52rem 1.15rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.btn-blue:hover:not(:disabled) {
+  background-color: #1D4ED8;
+}
+
+.btn-secondary {
+  background-color: #FFFFFF;
+  color: var(--navy-heading);
+  border: 1px solid var(--border-input);
+  border-radius: 8px;
+  padding: 0.5rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: #F1F5F9;
+  border-color: #94A3B8;
+}
+
+.btn-ice {
+  background-color: var(--bg-ice);
+  color: var(--navy-brand);
+  border: 1px solid var(--border-blue);
+  border-radius: 8px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.btn-ice:hover:not(:disabled) {
+  background-color: #DBEAFE;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Microsite & Workspace Sub-navigation Tabs */
+.subnav-tab {
+  padding: 0.65rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #475569;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s ease, border-color 0.15s ease;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.subnav-tab:hover {
+  color: var(--navy-brand);
+}
+
+.subnav-tab-active {
+  color: var(--blue-accent);
+  border-bottom-color: var(--blue-accent);
+}
+
+/* Status Pill Badges */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid #E2E8F0;
+  background-color: #F8FAFC;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.badge-open {
+  background-color: #ECFDF5;
+  border-color: #A7F3D0;
+  color: #065F46;
+}
+
+.badge-royal {
+  background-color: #EFF6FF;
+  border-color: #BFDBFE;
+  color: #1D4ED8;
+}
+
+.badge-ice {
+  background-color: #F0F9FF;
+  border-color: #BAE6FD;
+  color: #0369A1;
+}
+
+.badge-amber {
+  background-color: #FFFBEB;
+  border-color: #FDE68A;
+  color: #92400E;
+}
+
+.badge-danger {
+  background-color: #FEF2F2;
+  border-color: #FECACA;
+  color: #991B1B;
+}
+
+.badge-funded {
+  background-color: #EFF6FF;
+  border-color: #93C5FD;
+  color: #0F2D5C;
+}
+
+.dot-open {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #10B981;
+  display: inline-block;
+}
+
+.dot-blue {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #2563EB;
+  display: inline-block;
+}
+
+.dot-muted {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #94A3B8;
+  display: inline-block;
+}
+
+/* Tables */
+.acad-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.acad-table th {
+  background-color: #F1F5F9;
+  color: var(--navy-heading);
+  font-size: 0.73rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid #E2E8F0;
+  text-align: left;
+}
+
+.acad-table td {
+  padding: 0.75rem 0.85rem;
+  border-bottom: 1px solid #F1F5F9;
+  font-size: 0.86rem;
+  vertical-align: top;
+}
+
+/* Print Rules for 1-Click Printable Book of Abstracts */
+@media print {
+  body {
+    background: #FFFFFF !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .acad-card {
+    box-shadow: none !important;
+    border-color: #CBD5E1 !important;
+    break-inside: avoid;
+  }
+}
